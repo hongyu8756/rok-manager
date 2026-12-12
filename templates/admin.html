@@ -2,11 +2,11 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.7 (Admin CSV Upload/Export, Search, Farm Count & Contact)
+Version     : 1.8 (Search Debounce, Batch DOM Rendering & Pagination Cap)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Administrative dashboard interface for hierarchy view, unbound 
-              high-power alerts, hidden accounts, CSV upload/export, and contact.
+              high-power alerts, hidden accounts, CSV upload/export, and fast search.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -240,6 +240,26 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             display: block;
         }
 
+        .limit-notice {
+            text-align: center;
+            background: #fff3cd;
+            color: #856404;
+            padding: 10px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .btn-show-all {
+            margin-left: 10px;
+            padding: 4px 10px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
         .contact-footer {
             text-align: center;
             color: #64748b;
@@ -277,16 +297,16 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号 / Hidden Accounts</button>
             </div>
 
-            <!-- 搜索栏 -->
+            <!-- 搜索栏（带 250ms 防抖优化） -->
             <div class="search-box">
-                <input type="text" id="search-input" class="search-input" placeholder="🔍 搜索 ID 或名称 / Search ID or Name..." oninput="applySearchFilter()">
+                <input type="text" id="search-input" class="search-input" placeholder="🔍 搜索 ID 或名称 / Search ID or Name..." oninput="debouncedSearch()">
                 <button class="btn-clear" onclick="clearSearch()">清空</button>
             </div>
         </div>
 
         <!-- 1. 全员结构表 -->
         <div id="tab-hierarchy" class="tab-content active card">
-            <h3>全员结构表 (按主账号战力排序) / Hierarchy Structure</h3>
+            <h3>全员结构表 (按主账号战力排序) / Hierarchy Structure <span id="hierarchy-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
                 <thead>
                     <tr>
@@ -308,7 +328,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
 
         <!-- 2. 未绑定高战预警 -->
         <div id="tab-unbound" class="tab-content card">
-            <h3>⚠️ 未绑定农场的独立高战玩家 (战力 ≥ 30M) / Unbound High Power</h3>
+            <h3>⚠️ 未绑定农场的独立高战玩家 (战力 ≥ 30M) / Unbound High Power <span id="unbound-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
                 <thead>
                     <tr>
@@ -327,7 +347,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
 
         <!-- 3. 隐藏账号列表 -->
         <div id="tab-hidden" class="tab-content card">
-            <h3>🚫 隐藏账号列表 (Clickable = False) / Hidden Accounts</h3>
+            <h3>🚫 隐藏账号列表 (Clickable = False) / Hidden Accounts <span id="hidden-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
                 <thead>
                     <tr>
@@ -353,6 +373,9 @@ Description : Administrative dashboard interface for hierarchy view, unbound
 
     <script>
         let adminData = null;
+        let currentTab = 'hierarchy';
+        let searchTimer = null;
+        const RENDER_LIMIT = 100; // 单次默认最多渲染 100 条主记录，防止海量 DOM 卡顿
 
         function loadAdminData() {
             fetch('/api/admin/data')
@@ -369,7 +392,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                         badge.innerHTML = `📅 数据更新于 / Last Updated: ${data.last_updated}`;
                     }
 
-                    applySearchFilter();
+                    applySearchFilter(false);
                 });
         }
 
@@ -464,60 +487,70 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             document.body.removeChild(link);
         }
 
-        function applySearchFilter() {
+        // 防抖函数：停止输入 250ms 后再过滤渲染
+        function debouncedSearch() {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                applySearchFilter(false);
+            }, 250);
+        }
+
+        // 仅渲染当前可见标签页，大幅降低开销
+        function applySearchFilter(showAll = false) {
             if (!adminData) return;
             const keyword = document.getElementById('search-input').value.trim().toLowerCase();
 
-            if (!keyword) {
-                renderHierarchy(adminData.hierarchy);
-                renderUnbound(adminData.unbound_high);
-                renderHidden(adminData.hidden);
-                return;
-            }
-
-            const filteredHierarchy = (adminData.hierarchy || []).filter(item => {
-                const m = item.main;
-                const matchMain = String(m.id).includes(keyword) || (m.name && m.name.toLowerCase().includes(keyword));
-                const matchFarm = (item.farms || []).some(f => 
-                    String(f.id).includes(keyword) || (f.name && f.name.toLowerCase().includes(keyword))
+            if (currentTab === 'hierarchy') {
+                const list = !keyword ? (adminData.hierarchy || []) : (adminData.hierarchy || []).filter(item => {
+                    const m = item.main;
+                    const matchMain = String(m.id).includes(keyword) || (m.name && m.name.toLowerCase().includes(keyword));
+                    const matchFarm = (item.farms || []).some(f => 
+                        String(f.id).includes(keyword) || (f.name && f.name.toLowerCase().includes(keyword))
+                    );
+                    return matchMain || matchFarm;
+                });
+                renderHierarchy(list, showAll);
+            } else if (currentTab === 'unbound') {
+                const list = !keyword ? (adminData.unbound_high || []) : (adminData.unbound_high || []).filter(u => 
+                    String(u.id).includes(keyword) || (u.name && u.name.toLowerCase().includes(keyword))
                 );
-                return matchMain || matchFarm;
-            });
-
-            const filteredUnbound = (adminData.unbound_high || []).filter(u => 
-                String(u.id).includes(keyword) || (u.name && u.name.toLowerCase().includes(keyword))
-            );
-
-            const filteredHidden = (adminData.hidden || []).filter(h => 
-                String(h.id).includes(keyword) || (h.name && h.name.toLowerCase().includes(keyword))
-            );
-
-            renderHierarchy(filteredHierarchy);
-            renderUnbound(filteredUnbound);
-            renderHidden(filteredHidden);
+                renderUnbound(list, showAll);
+            } else if (currentTab === 'hidden') {
+                const list = !keyword ? (adminData.hidden || []) : (adminData.hidden || []).filter(h => 
+                    String(h.id).includes(keyword) || (h.name && h.name.toLowerCase().includes(keyword))
+                );
+                renderHidden(list, showAll);
+            }
         }
 
         function clearSearch() {
             document.getElementById('search-input').value = '';
-            applySearchFilter();
+            applySearchFilter(false);
         }
 
-        function renderHierarchy(hierarchy) {
+        // 一次性拼接字符串写入 innerHTML，避免循环反复重绘 DOM
+        function renderHierarchy(hierarchy, showAll = false) {
             const tbody = document.getElementById('hierarchy-body');
-            tbody.innerHTML = '';
+            const countEl = document.getElementById('hierarchy-count');
+            const total = hierarchy ? hierarchy.length : 0;
+            countEl.innerText = `(共 ${total} 组主号)`;
 
-            if (!hierarchy || hierarchy.length === 0) {
+            if (total === 0) {
                 tbody.innerHTML = '<tr><td colspan="8">暂无匹配数据 / No Matching Data</td></tr>';
                 return;
             }
 
+            const displayList = showAll ? hierarchy : hierarchy.slice(0, RENDER_LIMIT);
+            const htmlParts = [];
             let mainIdx = 1;
-            hierarchy.forEach(item => {
-                const m = item.main;
-                const farmCount = (item.farms || []).length;
-                const farmBadge = farmCount > 0 ? `<span class="farm-count-badge">🚜 x${farmCount}</span>` : '';
 
-                tbody.innerHTML += `
+            for (let i = 0; i < displayList.length; i++) {
+                const item = displayList[i];
+                const m = item.main;
+                const farms = item.farms || [];
+                const farmBadge = farms.length > 0 ? `<span class="farm-count-badge">🚜 x${farms.length}</span>` : '';
+
+                htmlParts.push(`
                     <tr class="main-row">
                         <td>#${mainIdx++}</td>
                         <td><span style="color:#007bff;">👑 主账号</span></td>
@@ -528,72 +561,112 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                         <td>${Number(m.kp).toLocaleString()}</td>
                         <td>-</td>
                     </tr>
-                `;
+                `);
 
-                if (item.farms && item.farms.length > 0) {
-                    item.farms.forEach(f => {
-                        const kpWarn = f.kp_warning ? `<span class="kp-alert"> (⚠️ KP过高)</span>` : '';
-                        tbody.innerHTML += `
-                            <tr class="farm-row">
-                                <td></td>
-                                <td class="farm-indent">└ 🚜 农场号</td>
-                                <td>${f.id}</td>
-                                <td>${f.name}</td>
-                                <td><span class="ch-badge">CH ${f.ch || 'N/A'}</span></td>
-                                <td>${Number(f.power).toLocaleString()}</td>
-                                <td>${Number(f.kp).toLocaleString()}${kpWarn}</td>
-                                <td>
-                                    <button class="btn-sm-danger" onclick="unbindFarm(${f.id})">解绑 / Unbind</button>
-                                </td>
-                            </tr>
-                        `;
-                    });
+                for (let j = 0; j < farms.length; j++) {
+                    const f = farms[j];
+                    const kpWarn = f.kp_warning ? `<span class="kp-alert"> (⚠️ KP过高)</span>` : '';
+                    htmlParts.push(`
+                        <tr class="farm-row">
+                            <td></td>
+                            <td class="farm-indent">└ 🚜 农场号</td>
+                            <td>${f.id}</td>
+                            <td>${f.name}</td>
+                            <td><span class="ch-badge">CH ${f.ch || 'N/A'}</span></td>
+                            <td>${Number(f.power).toLocaleString()}</td>
+                            <td>${Number(f.kp).toLocaleString()}${kpWarn}</td>
+                            <td>
+                                <button class="btn-sm-danger" onclick="unbindFarm(${f.id})">解绑 / Unbind</button>
+                            </td>
+                        </tr>
+                    `);
                 }
-            });
+            }
+
+            if (!showAll && total > RENDER_LIMIT) {
+                htmlParts.push(`
+                    <tr>
+                        <td colspan="8" class="limit-notice">
+                            ⚡ 为防止卡顿，当前仅显示前 ${RENDER_LIMIT} 条匹配结果（共 ${total} 条）。请输入更精确的 ID 或名称筛选
+                            <button class="btn-show-all" onclick="applySearchFilter(true)">仍要全部显示</button>
+                        </td>
+                    </tr>
+                `);
+            }
+
+            tbody.innerHTML = htmlParts.join('');
         }
 
-        function renderUnbound(unbound) {
+        function renderUnbound(unbound, showAll = false) {
             const tbody = document.getElementById('unbound-body');
-            tbody.innerHTML = '';
+            const countEl = document.getElementById('unbound-count');
+            const total = unbound ? unbound.length : 0;
+            countEl.innerText = `(共 ${total} 人)`;
 
-            if (!unbound || unbound.length === 0) {
+            if (total === 0) {
                 tbody.innerHTML = '<tr><td colspan="5">暂无匹配账号 / No Matching Accounts</td></tr>';
                 return;
             }
 
-            unbound.forEach(u => {
-                tbody.innerHTML += `
+            const displayList = showAll ? unbound : unbound.slice(0, RENDER_LIMIT);
+            const htmlParts = displayList.map(u => `
+                <tr>
+                    <td>${u.id}</td>
+                    <td><strong>${u.name}</strong></td>
+                    <td><span class="ch-badge">CH ${u.ch || 'N/A'}</span></td>
+                    <td>${Number(u.power).toLocaleString()}</td>
+                    <td>${Number(u.kp).toLocaleString()}</td>
+                </tr>
+            `);
+
+            if (!showAll && total > RENDER_LIMIT) {
+                htmlParts.push(`
                     <tr>
-                        <td>${u.id}</td>
-                        <td><strong>${u.name}</strong></td>
-                        <td><span class="ch-badge">CH ${u.ch || 'N/A'}</span></td>
-                        <td>${Number(u.power).toLocaleString()}</td>
-                        <td>${Number(u.kp).toLocaleString()}</td>
+                        <td colspan="5" class="limit-notice">
+                            ⚡ 为防止卡顿，当前仅显示前 ${RENDER_LIMIT} 条（共 ${total} 条）。请输入更精确关键词
+                            <button class="btn-show-all" onclick="applySearchFilter(true)">仍要全部显示</button>
+                        </td>
                     </tr>
-                `;
-            });
+                `);
+            }
+
+            tbody.innerHTML = htmlParts.join('');
         }
 
-        function renderHidden(hidden) {
+        function renderHidden(hidden, showAll = false) {
             const tbody = document.getElementById('hidden-body');
-            tbody.innerHTML = '';
+            const countEl = document.getElementById('hidden-count');
+            const total = hidden ? hidden.length : 0;
+            countEl.innerText = `(共 ${total} 人)`;
 
-            if (!hidden || hidden.length === 0) {
+            if (total === 0) {
                 tbody.innerHTML = '<tr><td colspan="5">暂无匹配账号 / No Matching Accounts</td></tr>';
                 return;
             }
 
-            hidden.forEach(h => {
-                tbody.innerHTML += `
+            const displayList = showAll ? hidden : hidden.slice(0, RENDER_LIMIT);
+            const htmlParts = displayList.map(h => `
+                <tr>
+                    <td>${h.id}</td>
+                    <td>${h.name}</td>
+                    <td><span class="ch-badge">CH ${h.ch || 'N/A'}</span></td>
+                    <td>${Number(h.power).toLocaleString()}</td>
+                    <td>${Number(h.kp).toLocaleString()}</td>
+                </tr>
+            `);
+
+            if (!showAll && total > RENDER_LIMIT) {
+                htmlParts.push(`
                     <tr>
-                        <td>${h.id}</td>
-                        <td>${h.name}</td>
-                        <td><span class="ch-badge">CH ${h.ch || 'N/A'}</span></td>
-                        <td>${Number(h.power).toLocaleString()}</td>
-                        <td>${Number(h.kp).toLocaleString()}</td>
+                        <td colspan="5" class="limit-notice">
+                            ⚡ 为防止卡顿，当前仅显示前 ${RENDER_LIMIT} 条（共 ${total} 条）。请输入更精确关键词
+                            <button class="btn-show-all" onclick="applySearchFilter(true)">仍要全部显示</button>
+                        </td>
                     </tr>
-                `;
-            });
+                `);
+            }
+
+            tbody.innerHTML = htmlParts.join('');
         }
 
         function unbindFarm(farmId) {
@@ -614,11 +687,13 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         }
 
         function switchTab(tabName, btnElement) {
+            currentTab = tabName;
             document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
 
             btnElement.classList.add('active');
             document.getElementById(`tab-${tabName}`).classList.add('active');
+            applySearchFilter(false);
         }
 
         window.onload = loadAdminData;
