@@ -5,7 +5,7 @@ Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Bilingual frontend interface for player search, farm account 
-              batch binding/unbinding, high-KP warning, and wake-up notice.
+              batch binding/unbinding, high-KP warning, update date & mobile UI.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -13,21 +13,40 @@ Description : Bilingual frontend interface for player search, farm account
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Account Management | 账号管理系统</title>
     <style>
         body {
-            font-family: Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
             max-width: 650px;
-            margin: 40px auto;
-            padding: 20px;
+            margin: 24px auto;
+            padding: 15px;
             background: #f4f4f9;
+        }
+
+        .update-bar {
+            background: #e2e8f0;
+            color: #334155;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            text-align: center;
+            border: 1px solid #cbd5e1;
+        }
+
+        .update-bar.today {
+            background: #d4edda;
+            color: #155724;
+            border-color: #c3e6cb;
         }
 
         .card {
             background: white;
-            padding: 25px;
+            padding: 22px;
             border-radius: 8px;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
             margin-bottom: 20px;
         }
 
@@ -100,11 +119,13 @@ Description : Bilingual frontend interface for player search, farm account
             background: #dc3545;
             color: white;
             border: none;
-            padding: 4px 8px;
-            font-size: 0.8em;
-            border-radius: 3px;
+            padding: 5px 10px;
+            font-size: 0.85em;
+            border-radius: 4px;
             cursor: pointer;
             float: right;
+            width: auto;
+            margin: 0;
         }
 
         .error {
@@ -141,9 +162,10 @@ Description : Bilingual frontend interface for player search, farm account
 
         .farm-item {
             margin-bottom: 10px;
-            padding: 8px;
+            padding: 10px;
             background: #f8f9fa;
-            border-radius: 4px;
+            border-radius: 6px;
+            border: 1px solid #e9ecef;
         }
 
         .data-label {
@@ -192,6 +214,16 @@ Description : Bilingual frontend interface for player search, farm account
             font-weight: bold;
         }
 
+        .total-power-box {
+            background: #f0f9ff;
+            border: 1px solid #bae6fd;
+            color: #0369a1;
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-top: 12px;
+            font-size: 0.95em;
+        }
+
         /* Render 休眠唤醒顶部提示横幅 */
         #wake-banner {
             display: none;
@@ -209,7 +241,8 @@ Description : Bilingual frontend interface for player search, farm account
             font-size: 14px;
             font-weight: bold;
             text-align: center;
-            max-width: 90%;
+            width: 85%;
+            max-width: 450px;
             line-height: 1.5;
         }
     </style>
@@ -221,6 +254,11 @@ Description : Bilingual frontend interface for player search, farm account
     <div id="wake-banner">
         ⏳ 正在连接王国数据库，首次唤醒约需 30 秒，请勿刷新页面...<br>
         <span style="font-weight:normal; font-size:12px;">Connecting to Kingdom Database, initial wake-up takes ~30s...</span>
+    </div>
+
+    <!-- 全服数据更新日期提示条 -->
+    <div id="player-update-bar" class="update-bar">
+        📅 数据版本加载中... / Loading data version...
     </div>
 
     <div class="card">
@@ -238,10 +276,14 @@ Description : Bilingual frontend interface for player search, farm account
         <h2 id="g-name" style="margin-top: 0; color: #333;"></h2>
         <p><strong>ID:</strong> <span id="g-id"></span></p>
         <p><strong>市政厅等级 <span class="data-label">/ City Hall (CH):</span></strong> <span id="g-ch" class="ch-badge"></span></p>
-        <p><strong>战力 <span class="data-label">/ Power:</span></strong> <span id="g-power"></span></p>
+        <p><strong>主号战力 <span class="data-label">/ Main Power:</span></strong> <span id="g-power"></span></p>
         <p><strong>击杀分 <span class="data-label">/ KP:</span></strong> <span id="g-kp"></span></p>
         <p><strong>绑定农场数 <span class="data-label">/ Farm Count:</span></strong> <span id="g-count"
                 style="color: #007bff; font-weight: bold;"></span></p>
+
+        <div id="total-power-wrapper" class="total-power-box" style="display:none;">
+            📊 <strong>账号总战力 <span style="font-weight:normal;">(主号+农场 / Total Power)</span>:</strong> <span id="g-total-power" style="font-weight:bold;"></span>
+        </div>
 
         <div class="farm-list" id="farm-list">
             <h4 style="margin-top: 0;">名下农场 <span class="data-label">/ Bound Farms:</span></h4>
@@ -266,7 +308,7 @@ Description : Bilingual frontend interface for player search, farm account
                 | 战力: <span id="pv-power"></span> 
                 | KP: <span id="pv-kp"></span>
             </p>
-            <button onclick="confirmAddToStaging()" class="btn-success" style="padding: 6px 12px; font-size: 0.9em; margin:0;">
+            <button onclick="confirmAddToStaging()" class="btn-success" style="padding: 8px 12px; font-size: 0.95em; margin:0;">
                 ＋ 确认无误，加入待绑定列表 / Add to List
             </button>
         </div>
@@ -320,6 +362,25 @@ Description : Bilingual frontend interface for player search, farm account
             };
         })();
 
+        // 页面打开时获取最新数据更新日期
+        function loadUpdateStatus() {
+            fetch('/api/status')
+                .then(res => res.json())
+                .then(data => {
+                    const bar = document.getElementById('player-update-bar');
+                    if (data.is_today) {
+                        bar.classList.add('today');
+                        bar.innerHTML = `✅ 今日数据已更新 / Data Updated Today (${data.last_updated})`;
+                    } else {
+                        bar.classList.remove('today');
+                        bar.innerHTML = `📅 数据更新于 / Data Last Updated: ${data.last_updated}`;
+                    }
+                })
+                .catch(() => {
+                    document.getElementById('player-update-bar').innerText = '📅 数据版本状态暂不可用';
+                });
+        }
+
         let currentMainId = null;
         let currentPreviewFarm = null;
         let stagingFarms = [];
@@ -353,6 +414,15 @@ Description : Bilingual frontend interface for player search, farm account
                         document.getElementById('g-power').innerText = data.gov.power.toLocaleString();
                         document.getElementById('g-kp').innerText = data.gov.kp.toLocaleString();
                         document.getElementById('g-count').innerText = data.farm_count;
+
+                        // 显示总战力汇总（有绑定农场时展示）
+                        const totalWrapper = document.getElementById('total-power-wrapper');
+                        if (data.farm_count > 0 && data.total_power) {
+                            totalWrapper.style.display = 'block';
+                            document.getElementById('g-total-power').innerText = Number(data.total_power).toLocaleString();
+                        } else {
+                            totalWrapper.style.display = 'none';
+                        }
 
                         const warningBanner = document.getElementById('kp-warning-banner');
                         if (data.kp_warnings && data.kp_warnings.length > 0) {
@@ -392,7 +462,6 @@ Description : Bilingual frontend interface for player search, farm account
                 });
         }
 
-        // 1. 输入 ID 验证查询小号信息
         function verifyFarm() {
             const farmId = document.getElementById('farm-id-input').value.trim();
             const bindMsg = document.getElementById('bind-msg');
@@ -446,7 +515,6 @@ Description : Bilingual frontend interface for player search, farm account
                 });
         }
 
-        // 2. 确认加入暂存列表
         function confirmAddToStaging() {
             if (!currentPreviewFarm) return;
             
@@ -460,7 +528,6 @@ Description : Bilingual frontend interface for player search, farm account
             renderStagingList();
         }
 
-        // 3. 渲染暂存列表
         function renderStagingList() {
             const listEl = document.getElementById('staging-list');
             const stagingArea = document.getElementById('staging-area');
@@ -486,7 +553,6 @@ Description : Bilingual frontend interface for player search, farm account
             renderStagingList();
         }
 
-        // 4. 一键提交批量绑定
         function submitBatchBind() {
             if (stagingFarms.length === 0) return;
             
@@ -551,6 +617,8 @@ Description : Bilingual frontend interface for player search, farm account
             resetBindArea();
             currentMainId = null;
         }
+
+        window.onload = loadUpdateStatus;
     </script>
 </body>
 
