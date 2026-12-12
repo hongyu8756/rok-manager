@@ -5,7 +5,7 @@ Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Administrative dashboard interface for hierarchy view, unbound 
-              high-power alerts, hidden accounts, and unbind controls.
+              high-power alerts, hidden accounts, CSV upload/export, and search.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -31,13 +31,76 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .update-badge {
+            background: #e2e8f0;
+            color: #334155;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            border: 1px solid #cbd5e1;
+        }
+
+        .update-badge.today {
+            background: #d4edda;
+            color: #155724;
+            border-color: #c3e6cb;
+        }
+
+        .btn-action {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            color: white;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .btn-upload {
+            background: #28a745;
+        }
+
+        .btn-upload:hover {
+            background: #218838;
+        }
+
+        .btn-export {
+            background: #17a2b8;
+        }
+
+        .btn-export:hover {
+            background: #138496;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
             margin-bottom: 20px;
         }
 
         .nav-tabs {
             display: flex;
             gap: 10px;
-            margin-bottom: 20px;
+            flex-wrap: wrap;
         }
 
         .tab-btn {
@@ -53,6 +116,40 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         .tab-btn.active {
             background: #007bff;
             color: white;
+        }
+
+        .search-box {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .search-input {
+            padding: 9px 14px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 14px;
+            width: 260px;
+            outline: none;
+        }
+
+        .search-input:focus {
+            border-color: #007bff;
+            box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.2);
+        }
+
+        .btn-clear {
+            padding: 9px 12px;
+            background: #6c757d;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .btn-clear:hover {
+            background: #5a6268;
         }
 
         .card {
@@ -102,6 +199,17 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             font-weight: bold;
         }
 
+        .farm-count-badge {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeeba;
+            padding: 2px 7px;
+            border-radius: 12px;
+            font-size: 0.82em;
+            margin-left: 6px;
+            font-weight: bold;
+        }
+
         .kp-alert {
             color: #dc3545;
             font-weight: bold;
@@ -135,13 +243,31 @@ Description : Administrative dashboard interface for hierarchy view, unbound
 
     <div class="container">
         <div class="header">
-            <h2>👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">Kingdom Admin Dashboard</span></h2>
+            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">Kingdom Admin Dashboard</span></h2>
+            
+            <div class="header-actions">
+                <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
+                
+                <!-- 隐藏的文件选择框 -->
+                <input type="file" id="csv-file-input" accept=".csv" style="display: none;" onchange="handleCsvUpload(this)">
+                <button id="btn-upload-csv" class="btn-action btn-upload" onclick="document.getElementById('csv-file-input').click()">📤 上传最新 CSV</button>
+                
+                <button class="btn-action btn-export" onclick="exportToCsv()">📥 导出 Excel 报表</button>
+            </div>
         </div>
 
-        <div class="nav-tabs">
-            <button class="tab-btn active" onclick="switchTab('hierarchy')">全员结构表 / Hierarchy</button>
-            <button class="tab-btn" onclick="switchTab('unbound')">未绑定预警 (≥30M) / Unbound High Power</button>
-            <button class="tab-btn" onclick="switchTab('hidden')">隐藏账号 / Hidden Accounts</button>
+        <div class="toolbar">
+            <div class="nav-tabs">
+                <button class="tab-btn active" onclick="switchTab('hierarchy', this)">全员结构表 / Hierarchy</button>
+                <button class="tab-btn" onclick="switchTab('unbound', this)">未绑定预警 (≥30M) / Unbound High Power</button>
+                <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号 / Hidden Accounts</button>
+            </div>
+
+            <!-- 搜索栏 -->
+            <div class="search-box">
+                <input type="text" id="search-input" class="search-input" placeholder="🔍 搜索 ID 或名称 / Search ID or Name..." oninput="applySearchFilter()">
+                <button class="btn-clear" onclick="clearSearch()">清空</button>
+            </div>
         </div>
 
         <!-- 1. 全员结构表 -->
@@ -213,32 +339,176 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 .then(res => res.json())
                 .then(data => {
                     adminData = data;
-                    renderHierarchy(data.hierarchy);
-                    renderUnbound(data.unbound_high);
-                    renderHidden(data.hidden);
+                    
+                    // 渲染数据更新版本日期
+                    const badge = document.getElementById('update-badge');
+                    if (data.is_today) {
+                        badge.classList.add('today');
+                        badge.innerHTML = `✅ 今日已更新 / Updated Today (${data.last_updated})`;
+                    } else {
+                        badge.classList.remove('today');
+                        badge.innerHTML = `📅 数据更新于 / Last Updated: ${data.last_updated}`;
+                    }
+
+                    applySearchFilter();
                 });
         }
 
-        // 渲染全员结构表
+        // 上传最新 CSV 文件更新数据库
+        function handleCsvUpload(input) {
+            if (!input.files || input.files.length === 0) return;
+            const file = input.files[0];
+
+            if (!confirm(`确定要上传 "${file.name}" 覆盖更新全服玩家数据吗？\n（原有农场绑定关系将完整保留）`)) {
+                input.value = '';
+                return;
+            }
+
+            const btn = document.getElementById('btn-upload-csv');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '⏳ 正在写入数据库...';
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            fetch('/api/admin/upload_csv', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                alert(data.msg);
+                if (data.status === 'success') {
+                    loadAdminData();
+                }
+            })
+            .catch(err => {
+                alert('上传出错，请检查网络或文件格式：' + err);
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                input.value = '';
+            });
+        }
+
+        // 一键导出 CSV 报表（兼容 Excel 打开不乱码）
+        function exportToCsv() {
+            if (!adminData || !adminData.hierarchy) {
+                alert('暂无数据可导出！');
+                return;
+            }
+
+            const rows = [
+                ['账号类型', '所属主号ID', '当前账号ID', '玩家名称', 'CH等级', '战力(Power)', '击杀分(KP)', '绑定农场数量']
+            ];
+
+            adminData.hierarchy.forEach(item => {
+                const m = item.main;
+                const farmCount = (item.farms || []).length;
+                rows.push([
+                    '主账号',
+                    m.id,
+                    m.id,
+                    `"${(m.name || '').replace(/"/g, '""')}"`,
+                    m.ch || 0,
+                    m.power || 0,
+                    m.kp || 0,
+                    farmCount
+                ]);
+
+                if (item.farms && item.farms.length > 0) {
+                    item.farms.forEach(f => {
+                        rows.push([
+                            '农场小号',
+                            m.id,
+                            f.id,
+                            `"${(f.name || '').replace(/"/g, '""')}"`,
+                            f.ch || 0,
+                            f.power || 0,
+                            f.kp || 0,
+                            '-'
+                        ]);
+                    });
+                }
+            });
+
+            // 添加 UTF-8 BOM 头防止 Excel 打开中文乱码
+            const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            
+            const link = document.createElement('a');
+            const dateStr = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `ROK_Kingdom_Bindings_${dateStr}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // 实时搜索过滤
+        function applySearchFilter() {
+            if (!adminData) return;
+            const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+
+            if (!keyword) {
+                renderHierarchy(adminData.hierarchy);
+                renderUnbound(adminData.unbound_high);
+                renderHidden(adminData.hidden);
+                return;
+            }
+
+            const filteredHierarchy = (adminData.hierarchy || []).filter(item => {
+                const m = item.main;
+                const matchMain = String(m.id).includes(keyword) || (m.name && m.name.toLowerCase().includes(keyword));
+                const matchFarm = (item.farms || []).some(f => 
+                    String(f.id).includes(keyword) || (f.name && f.name.toLowerCase().includes(keyword))
+                );
+                return matchMain || matchFarm;
+            });
+
+            const filteredUnbound = (adminData.unbound_high || []).filter(u => 
+                String(u.id).includes(keyword) || (u.name && u.name.toLowerCase().includes(keyword))
+            );
+
+            const filteredHidden = (adminData.hidden || []).filter(h => 
+                String(h.id).includes(keyword) || (h.name && h.name.toLowerCase().includes(keyword))
+            );
+
+            renderHierarchy(filteredHierarchy);
+            renderUnbound(filteredUnbound);
+            renderHidden(filteredHidden);
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            applySearchFilter();
+        }
+
+        // 渲染全员结构表（含农场数量徽章）
         function renderHierarchy(hierarchy) {
             const tbody = document.getElementById('hierarchy-body');
             tbody.innerHTML = '';
 
             if (!hierarchy || hierarchy.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8">暂无数据 / No Data</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8">暂无匹配数据 / No Matching Data</td></tr>';
                 return;
             }
 
             let mainIdx = 1;
             hierarchy.forEach(item => {
                 const m = item.main;
-                // 主账号行
+                const farmCount = (item.farms || []).length;
+                const farmBadge = farmCount > 0 ? `<span class="farm-count-badge">🚜 x${farmCount}</span>` : '';
+
                 tbody.innerHTML += `
                     <tr class="main-row">
                         <td>#${mainIdx++}</td>
                         <td><span style="color:#007bff;">👑 主账号</span></td>
                         <td>${m.id}</td>
-                        <td>${m.name}</td>
+                        <td>${m.name} ${farmBadge}</td>
                         <td><span class="ch-badge">CH ${m.ch || 'N/A'}</span></td>
                         <td>${Number(m.power).toLocaleString()}</td>
                         <td>${Number(m.kp).toLocaleString()}</td>
@@ -246,7 +516,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                     </tr>
                 `;
 
-                // 绑定的农场行
                 if (item.farms && item.farms.length > 0) {
                     item.farms.forEach(f => {
                         const kpWarn = f.kp_warning ? `<span class="kp-alert"> (⚠️ KP过高)</span>` : '';
@@ -269,13 +538,12 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             });
         }
 
-        // 渲染未绑定高战列表
         function renderUnbound(unbound) {
             const tbody = document.getElementById('unbound-body');
             tbody.innerHTML = '';
 
             if (!unbound || unbound.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5">无预警账号 / No Warnings</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5">暂无匹配账号 / No Matching Accounts</td></tr>';
                 return;
             }
 
@@ -292,13 +560,12 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             });
         }
 
-        // 渲染隐藏账号列表
         function renderHidden(hidden) {
             const tbody = document.getElementById('hidden-body');
             tbody.innerHTML = '';
 
             if (!hidden || hidden.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5">无隐藏账号 / No Hidden Accounts</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="5">暂无匹配账号 / No Matching Accounts</td></tr>';
                 return;
             }
 
@@ -315,7 +582,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             });
         }
 
-        // 解绑操作
         function unbindFarm(farmId) {
             if (!confirm(`确定要在后台解绑农场 (ID: ${farmId}) 吗？`)) return;
 
@@ -328,21 +594,19 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             .then(data => {
                 alert(data.msg);
                 if (data.status === 'success') {
-                    loadAdminData(); // 重新加载后台表格数据
+                    loadAdminData();
                 }
             });
         }
 
-        // 标签页切换
-        function switchTab(tabName) {
+        function switchTab(tabName, btnElement) {
             document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
             document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
 
-            event.target.classList.add('active');
+            btnElement.classList.add('active');
             document.getElementById(`tab-${tabName}`).classList.add('active');
         }
 
-        // 页面加载自动获取后台数据
         window.onload = loadAdminData;
     </script>
 </body>
