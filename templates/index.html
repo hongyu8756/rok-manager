@@ -2,10 +2,11 @@
 =============================================================================
 File Name   : index.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
+Version     : 1.7 (Update Date Badge, Total Power Summary & PIKA 兽 Contact)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Bilingual frontend interface for player search, farm account 
-              batch binding/unbinding, high-KP warning, update date & mobile UI.
+              batch binding/unbinding, high-KP warning, update date & contact.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -224,6 +225,18 @@ Description : Bilingual frontend interface for player search, farm account
             font-size: 0.95em;
         }
 
+        .contact-footer {
+            text-align: center;
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 24px;
+            padding: 12px;
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            line-height: 1.6;
+        }
+
         /* Render 休眠唤醒顶部提示横幅 */
         #wake-banner {
             display: none;
@@ -328,6 +341,12 @@ Description : Bilingual frontend interface for player search, farm account
         <button onclick="closeInfo()" class="btn-danger" style="margin-top: 15px;">退出 / Exit</button>
     </div>
 
+    <!-- 底部客服提示 -->
+    <div class="contact-footer">
+        💬 如有任何问题，请在游戏内私信联系 <strong style="color: #0f172a;">PIKA 兽</strong><br>
+        <span style="font-size: 12px; color: #94a3b8;">For any issues or questions, please DM <strong style="color: #475569;">PIKA 兽</strong> in-game</span>
+    </div>
+
     <script>
         // 自动检测 Render 休眠唤醒延迟（超过 2.5 秒未返回则显示友好提示）
         (function() {
@@ -415,7 +434,6 @@ Description : Bilingual frontend interface for player search, farm account
                         document.getElementById('g-kp').innerText = data.gov.kp.toLocaleString();
                         document.getElementById('g-count').innerText = data.farm_count;
 
-                        // 显示总战力汇总（有绑定农场时展示）
                         const totalWrapper = document.getElementById('total-power-wrapper');
                         if (data.farm_count > 0 && data.total_power) {
                             totalWrapper.style.display = 'block';
