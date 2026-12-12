@@ -2,7 +2,7 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.6 (Admin CSV Upload, Search & Data Update Timestamp)
+Version     : 1.7 (Frontend Update Date & Total Power Summary)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Flask core server application providing REST APIs for player 
@@ -49,12 +49,51 @@ def release_db(conn, is_pg):
     elif not is_pg:
         conn.close()
 
+def get_latest_update_info(cursor):
+    """查询 governors 表最新更新时间戳并判断是否为今日 (UTC+8)"""
+    last_updated_str = "未知 / Unknown"
+    is_today = False
+    try:
+        cursor.execute('SELECT MAX(updated_at) AS latest FROM governors')
+        latest_row = cursor.fetchone()
+        if latest_row and latest_row['latest']:
+            latest_val = latest_row['latest']
+            tz_8 = timezone(timedelta(hours=8))
+            if isinstance(latest_val, str):
+                dt = datetime.fromisoformat(latest_val.replace('Z', '+00:00'))
+            else:
+                dt = latest_val
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            dt_local = dt.astimezone(tz_8)
+            now_local = datetime.now(tz_8)
+            is_today = (dt_local.date() == now_local.date())
+            last_updated_str = dt_local.strftime('%Y-%m-%d %H:%M')
+    except Exception:
+        pass
+    return last_updated_str, is_today
+
 # ---------------------------------------------------------------------------
 # 路由与 API
 # ---------------------------------------------------------------------------
 @app.route('/')
 def index():
     return render_template('index.html')
+
+@app.route('/api/status')
+def api_status():
+    """供前台页面打开时立即获取最新数据更新日期"""
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        last_updated_str, is_today = get_latest_update_info(cursor)
+        cursor.close()
+        return jsonify({
+            'last_updated': last_updated_str,
+            'is_today': is_today
+        })
+    finally:
+        release_db(conn, is_pg)
 
 @app.route('/api/search/<int:gov_id>')
 def search_gov(gov_id):
@@ -110,8 +149,10 @@ def search_gov(gov_id):
 
         farms_list = []
         kp_warnings = []
+        farms_power_sum = 0
         for f in farms_rows:
             f_dict = dict(f)
+            farms_power_sum += (f_dict.get('power') or 0)
             if f_dict['kp'] > gov['kp']:
                 f_dict['kp_warning'] = True
                 kp_warnings.append(f_dict['name'])
@@ -119,12 +160,15 @@ def search_gov(gov_id):
                 f_dict['kp_warning'] = False
             farms_list.append(f_dict)
 
+        total_power = (gov.get('power') or 0) + farms_power_sum
+
         cursor.close()
         return jsonify({
             'status': 'success',
             'gov': gov,
             'farms': farms_list,
             'farm_count': len(farms_list),
+            'total_power': total_power,
             'kp_warnings': kp_warnings
         })
     finally:
@@ -307,31 +351,7 @@ def admin_data():
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
 
-        # 获取数据最后更新时间（自动判断是否为今天）
-        last_updated_str = "未知 / Unknown"
-        is_today = False
-        try:
-            cursor.execute('SELECT MAX(updated_at) AS latest FROM governors')
-            latest_row = cursor.fetchone()
-            if latest_row and latest_row['latest']:
-                latest_val = latest_row['latest']
-                tz_8 = timezone(timedelta(hours=8)) # 东八区 (UTC+8)
-                
-                if isinstance(latest_val, str):
-                    dt = datetime.fromisoformat(latest_val.replace('Z', '+00:00'))
-                else:
-                    dt = latest_val
-                
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
-                
-                dt_local = dt.astimezone(tz_8)
-                now_local = datetime.now(tz_8)
-                
-                is_today = (dt_local.date() == now_local.date())
-                last_updated_str = dt_local.strftime('%Y-%m-%d %H:%M')
-        except Exception:
-            pass
+        last_updated_str, is_today = get_latest_update_info(cursor)
 
         cursor.execute('''
             SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch 
