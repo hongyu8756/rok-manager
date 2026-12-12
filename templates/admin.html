@@ -2,10 +2,11 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
+Version     : 1.7 (Admin CSV Upload/Export, Search, Farm Count & Contact)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Administrative dashboard interface for hierarchy view, unbound 
-              high-power alerts, hidden accounts, CSV upload/export, and search.
+              high-power alerts, hidden accounts, CSV upload/export, and contact.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -13,6 +14,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kingdom Admin Dashboard | 王国管理员后台</title>
     <style>
         body {
@@ -157,6 +159,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             padding: 20px;
             border-radius: 8px;
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+            overflow-x: auto;
         }
 
         table {
@@ -236,6 +239,18 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         .tab-content.active {
             display: block;
         }
+
+        .contact-footer {
+            text-align: center;
+            color: #64748b;
+            font-size: 13px;
+            margin-top: 24px;
+            padding: 14px;
+            background: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            line-height: 1.6;
+        }
     </style>
 </head>
 
@@ -248,7 +263,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             <div class="header-actions">
                 <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
                 
-                <!-- 隐藏的文件选择框 -->
                 <input type="file" id="csv-file-input" accept=".csv" style="display: none;" onchange="handleCsvUpload(this)">
                 <button id="btn-upload-csv" class="btn-action btn-upload" onclick="document.getElementById('csv-file-input').click()">📤 上传最新 CSV</button>
                 
@@ -329,6 +343,12 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 </tbody>
             </table>
         </div>
+
+        <!-- 底部客服提示 -->
+        <div class="contact-footer">
+            💬 如有任何问题，请在游戏内私信联系 <strong style="color: #0f172a;">PIKA 兽</strong><br>
+            <span style="font-size: 12px; color: #94a3b8;">For any issues or questions, please DM <strong style="color: #475569;">PIKA 兽</strong> in-game</span>
+        </div>
     </div>
 
     <script>
@@ -340,7 +360,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 .then(data => {
                     adminData = data;
                     
-                    // 渲染数据更新版本日期
                     const badge = document.getElementById('update-badge');
                     if (data.is_today) {
                         badge.classList.add('today');
@@ -354,7 +373,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 });
         }
 
-        // 上传最新 CSV 文件更新数据库
         function handleCsvUpload(input) {
             if (!input.files || input.files.length === 0) return;
             const file = input.files[0];
@@ -393,7 +411,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             });
         }
 
-        // 一键导出 CSV 报表（兼容 Excel 打开不乱码）
         function exportToCsv() {
             if (!adminData || !adminData.hierarchy) {
                 alert('暂无数据可导出！');
@@ -434,7 +451,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 }
             });
 
-            // 添加 UTF-8 BOM 头防止 Excel 打开中文乱码
             const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
@@ -448,7 +464,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             document.body.removeChild(link);
         }
 
-        // 实时搜索过滤
         function applySearchFilter() {
             if (!adminData) return;
             const keyword = document.getElementById('search-input').value.trim().toLowerCase();
@@ -487,7 +502,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             applySearchFilter();
         }
 
-        // 渲染全员结构表（含农场数量徽章）
         function renderHierarchy(hierarchy) {
             const tbody = document.getElementById('hierarchy-body');
             tbody.innerHTML = '';
