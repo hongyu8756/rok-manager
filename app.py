@@ -2,20 +2,23 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.4 (With CH Header Support & Batch Binding)
+Version     : 1.6 (Admin CSV Upload, Search & Data Update Timestamp)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Flask core server application providing REST APIs for player 
-              searches, farm batch bindings/unbindings, and administrative 
-              hierarchy dashboards.
+              searches, farm batch bindings/unbindings, admin CSV upload, 
+              and administrative hierarchy dashboards.
 =============================================================================
 """
 
 import os
+import io
+import csv
 import sqlite3
+from datetime import datetime, timezone, timedelta
 import psycopg2
 from psycopg2.pool import SimpleConnectionPool
-from psycopg2.extras import RealDictCursor
+from psycopg2.extras import RealDictCursor, execute_values
 from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
@@ -216,11 +219,119 @@ def unbind_farm():
 def admin():
     return render_template('admin.html')
 
+@app.route('/api/admin/upload_csv', methods=['POST'])
+def upload_csv():
+    if 'file' not in request.files:
+        return jsonify({'status': 'error', 'msg': '未找到上传的文件 / No file uploaded'})
+    
+    file = request.files['file']
+    if not file.filename.endswith('.csv'):
+        return jsonify({'status': 'error', 'msg': '请上传 .csv 格式的文件 / Please upload a CSV file'})
+
+    try:
+        raw_bytes = file.read()
+        try:
+            text_content = raw_bytes.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            text_content = raw_bytes.decode('gbk', errors='ignore')
+
+        reader = csv.DictReader(io.StringIO(text_content))
+        if not reader.fieldnames or 'Governor ID' not in reader.fieldnames:
+            return jsonify({'status': 'error', 'msg': 'CSV 格式不正确，缺少 "Governor ID" 列！'})
+
+        rows_to_insert = []
+        for row in reader:
+            gov_id_raw = str(row.get('Governor ID', '')).strip()
+            if not gov_id_raw or not gov_id_raw.isdigit():
+                continue
+            gov_id = int(gov_id_raw)
+            name = str(row.get('Governor Name', '')).strip()
+            
+            def clean_int(val):
+                s = str(val or '0').replace(',', '').strip()
+                try:
+                    return int(float(s))
+                except ValueError:
+                    return 0
+
+            power = clean_int(row.get('Power'))
+            kp = clean_int(row.get('Total KP'))
+            ch = clean_int(row.get('CH'))
+            clickable = str(row.get('Clickable', 'TRUE')).strip() or 'TRUE'
+
+            rows_to_insert.append((gov_id, name, power, kp, clickable, ch))
+
+        if not rows_to_insert:
+            return jsonify({'status': 'error', 'msg': 'CSV 中没有解析到有效玩家数据！'})
+
+        conn, is_pg = get_db()
+        try:
+            cursor = conn.cursor()
+            if is_pg:
+                cursor.execute('TRUNCATE TABLE governors;')
+                insert_sql = '''
+                    INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
+                    VALUES %s
+                '''
+                execute_values(
+                    cursor, 
+                    insert_sql, 
+                    rows_to_insert, 
+                    template='(%s, %s, %s, %s, %s, %s, NOW())'
+                )
+            else:
+                cursor.execute('DELETE FROM governors;')
+                cursor.executemany('''
+                    INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ''', rows_to_insert)
+            
+            conn.commit()
+            cursor.close()
+            return jsonify({
+                'status': 'success', 
+                'msg': f'✅ 成功导入 {len(rows_to_insert)} 条最新玩家数据！绑定关系已完整保留。'
+            })
+        except Exception as db_err:
+            conn.rollback()
+            return jsonify({'status': 'error', 'msg': f'数据库写入失败：{str(db_err)}'})
+        finally:
+            release_db(conn, is_pg)
+
+    except Exception as e:
+        return jsonify({'status': 'error', 'msg': f'文件解析异常：{str(e)}'})
+
 @app.route('/api/admin/data')
 def admin_data():
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+
+        # 获取数据最后更新时间（自动判断是否为今天）
+        last_updated_str = "未知 / Unknown"
+        is_today = False
+        try:
+            cursor.execute('SELECT MAX(updated_at) AS latest FROM governors')
+            latest_row = cursor.fetchone()
+            if latest_row and latest_row['latest']:
+                latest_val = latest_row['latest']
+                tz_8 = timezone(timedelta(hours=8)) # 东八区 (UTC+8)
+                
+                if isinstance(latest_val, str):
+                    dt = datetime.fromisoformat(latest_val.replace('Z', '+00:00'))
+                else:
+                    dt = latest_val
+                
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                
+                dt_local = dt.astimezone(tz_8)
+                now_local = datetime.now(tz_8)
+                
+                is_today = (dt_local.date() == now_local.date())
+                last_updated_str = dt_local.strftime('%Y-%m-%d %H:%M')
+        except Exception:
+            pass
 
         cursor.execute('''
             SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch 
@@ -282,7 +393,13 @@ def admin_data():
             })
 
         cursor.close()
-        return jsonify({'hidden': hidden, 'unbound_high': unbound_high, 'hierarchy': hierarchy})
+        return jsonify({
+            'last_updated': last_updated_str,
+            'is_today': is_today,
+            'hidden': hidden, 
+            'unbound_high': unbound_high, 
+            'hierarchy': hierarchy
+        })
     finally:
         release_db(conn, is_pg)
 
