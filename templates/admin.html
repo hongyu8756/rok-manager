@@ -2,9 +2,10 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.3 (Admin Password Auth, Recycle Bin, Audit Logs, Hour Slider)
+Version     : 2.4 (4h Pass 4 Time Slots Slider, Auth, Recycle Bin, Audit Logs)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
+Updated     : 2026-12-22
 Description : Password-protected administrative dashboard with hierarchy view,
               unbound/missing-Pass4 alerts, recycle bin restore, and audit logs.
 =============================================================================
@@ -70,6 +71,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
         .contact-footer { text-align: center; color: #64748b; font-size: 13px; margin-top: 24px; padding: 14px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; line-height: 1.6; }
         #login-overlay { position: fixed; inset: 0; background: #f4f4f9; z-index: 20000; display: flex; align-items: center; justify-content: center; padding: 20px; }
         .login-card { background: white; padding: 28px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); width: 100%; max-width: 360px; text-align: center; }
+        .slot-chip { display:inline-block; background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; border-radius:4px; padding:1px 5px; font-size:11px; margin:1px 2px 1px 0; font-weight:bold; }
     </style>
 </head>
 
@@ -88,7 +90,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
 
     <div class="container" id="main-app" style="display:none;">
         <div class="header">
-            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.3</span></h2>
+            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.4</span></h2>
             <div class="header-actions">
                 <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
                 <button class="btn-action btn-manual" onclick="openManualModal()">➕ 添加/编辑</button>
@@ -124,7 +126,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
         </div>
 
         <div id="tab-pass4" class="tab-content card">
-            <h3>⚔️ 本次关四出战与野战部队统计</h3>
+            <h3>⚔️ 本次关四出战与野战部队统计（4小时时段排班）</h3>
             <div class="stats-grid">
                 <div class="stat-box highlight"><div class="stat-label">有效总野战部队数</div><div class="stat-num" id="p4-sum-marches">0</div></div>
                 <div class="stat-box"><div class="stat-label">已登记总人数</div><div class="stat-num" id="p4-sum-total">0</div></div>
@@ -133,11 +135,11 @@ Description : Password-protected administrative dashboard with hierarchy view,
             </div>
             <div class="slider-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                    <span style="font-weight:bold; color:#0369a1; font-size:14px;">⏱️ 关四开战后第 <strong id="p4-slider-val" style="font-size:18px; color:#0284c7;">0</strong> 小时预计出战情况：</span>
+                    <span style="font-weight:bold; color:#0369a1; font-size:14px;">⏱️ 关四开战后时段 <strong id="p4-slider-val" style="font-size:18px; color:#0284c7;">0-4h</strong> 预计出战情况：</span>
                     <span style="font-size:14px;">可战人数：<strong id="p4-slider-players" style="color:#15803d;">0</strong> 人 | 有效部队：<strong id="p4-slider-marches" style="color:#0369a1;">0</strong> 队</span>
                 </div>
-                <input type="range" id="p4-hour-slider" min="0" max="72" step="1" value="0" style="width:100%; cursor:pointer;" oninput="updateHourSlider()">
-                <div style="display:flex; justify-content:space-between; font-size:12px; color:#64748b; margin-top:4px;"><span>0h</span><span>12h</span><span>24h</span><span>48h</span><span>72h</span></div>
+                <input type="range" id="p4-hour-slider" min="0" max="44" step="4" value="0" style="width:100%; cursor:pointer;" oninput="updateHourSlider()">
+                <div style="display:flex; justify-content:space-between; font-size:12px; color:#64748b; margin-top:4px;"><span>0-4h</span><span>12-16h</span><span>24-28h</span><span>36-40h</span><span>44-48h</span></div>
             </div>
             <div class="filter-bar">
                 <button class="filter-btn active" onclick="setPass4Filter('all', this)">全部</button>
@@ -148,7 +150,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
                 <button class="filter-btn" onclick="loadPass4Data()" style="margin-left:auto;">🔄 刷新</button>
             </div>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>部队数</th><th>可战时长</th><th>状态</th><th>更新时间</th></tr></thead>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>部队数</th><th>可战时段 / 总时长</th><th>状态</th><th>更新时间</th></tr></thead>
                 <tbody id="pass4-body"><tr><td colspan="9">加载中...</td></tr></tbody>
             </table>
         </div>
@@ -344,11 +346,22 @@ Description : Password-protected administrative dashboard with hierarchy view,
         }
 
         function updateHourSlider() {
-            const h = Number(document.getElementById('p4-hour-slider').value || 0);
-            document.getElementById('p4-slider-val').innerText = h;
+            const start = Math.min(44, Math.floor(Number(document.getElementById('p4-hour-slider').value || 0) / 4) * 4);
+            const targetSlot = `${start}-${start + 4}`;
+            document.getElementById('p4-slider-val').innerText = `${targetSlot}h`;
             if (!pass4Data || !pass4Data.records) return;
+
             let p = 0, m = 0;
-            pass4Data.records.forEach(r => { if (r.status !== 'absent' && Number(r.hours || 0) >= h) { p++; m += Number(r.marches || 0); } });
+            pass4Data.records.forEach(r => {
+                if (r.status === 'absent') return;
+                const slots = (r.slots || '').split(',').map(s => s.trim()).filter(Boolean);
+                // 兼容旧数据：若未填新时段格子，则按旧 hours 连续计算
+                const isActive = slots.length > 0 ? slots.includes(targetSlot) : (Number(r.hours || 0) >= (start + 1));
+                if (isActive) {
+                    p++;
+                    m += Number(r.marches || 0);
+                }
+            });
             document.getElementById('p4-slider-players').innerText = p;
             document.getElementById('p4-slider-marches').innerText = m;
         }
@@ -375,14 +388,20 @@ Description : Password-protected administrative dashboard with hierarchy view,
                 'both': '<span class="status-badge status-both">🔄 本人+代打</span>',
                 'absent': '<span class="status-badge status-absent">❌ 无法参加</span>'
             };
-            tbody.innerHTML = list.map(r => `
-                <tr class="${r.status === 'absent' ? 'row-absent' : ''}">
-                    <td>${r.id}</td><td><strong>${r.name}</strong></td><td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
-                    <td>${Number(r.power).toLocaleString()}</td><td>${Number(r.kp).toLocaleString()}</td>
-                    <td><strong>${r.marches} 队</strong></td><td><strong>${r.hours || 0} h</strong></td>
-                    <td>${labels[r.status] || r.status}</td><td style="font-size:12px;color:#666;">${r.updated_at}</td>
-                </tr>
-            `).join('');
+            tbody.innerHTML = list.map(r => {
+                const slotsArr = (r.slots || '').split(',').map(s => s.trim()).filter(Boolean);
+                const slotHtml = slotsArr.length > 0
+                    ? slotsArr.map(s => `<span class="slot-chip">${s}h</span>`).join('') + `<div style="font-size:11px;color:#666;margin-top:2px;">共 ${r.hours || 0}h</div>`
+                    : (r.status === 'absent' ? '-' : `<strong>${r.hours || 0} h</strong> <span style="font-size:11px;color:#94a3b8;">(旧格式)</span>`);
+                return `
+                    <tr class="${r.status === 'absent' ? 'row-absent' : ''}">
+                        <td>${r.id}</td><td><strong>${r.name}</strong></td><td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
+                        <td>${Number(r.power).toLocaleString()}</td><td>${Number(r.kp).toLocaleString()}</td>
+                        <td><strong>${r.marches} 队</strong></td><td>${slotHtml}</td>
+                        <td>${labels[r.status] || r.status}</td><td style="font-size:12px;color:#666;">${r.updated_at}</td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         function deleteGovernor(govId, govName) {
