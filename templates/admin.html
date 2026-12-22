@@ -2,12 +2,12 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.4 (4h Pass 4 Time Slots Slider, Auth, Recycle Bin, Audit Logs)
+Version     : 2.5 (Removed Pass 4 Time/Slots, Added Rally Leads Management)
 Author      : ROK Kingdom Management Team
-Created     : 2026-10-21
 Updated     : 2026-12-22
 Description : Password-protected administrative dashboard with hierarchy view,
-              unbound/missing-Pass4 alerts, recycle bin restore, and audit logs.
+              Pass 4 stats, Rally Leads (车头) management, alerts, recycle bin,
+              and audit logs.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -57,7 +57,6 @@ Description : Password-protected administrative dashboard with hierarchy view,
         .stat-box.danger { background: #fdf2f2; border-color: #f5c2c7; }
         .stat-num { font-size: 24px; font-weight: bold; color: #0f172a; margin-top: 4px; }
         .stat-label { font-size: 13px; color: #475569; }
-        .slider-box { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; }
         .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
         .filter-btn { padding: 6px 14px; border: 1px solid #ced4da; background: #fff; color: #333; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; }
         .filter-btn.active { background: #007bff; color: white; border-color: #007bff; }
@@ -71,7 +70,14 @@ Description : Password-protected administrative dashboard with hierarchy view,
         .contact-footer { text-align: center; color: #64748b; font-size: 13px; margin-top: 24px; padding: 14px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; line-height: 1.6; }
         #login-overlay { position: fixed; inset: 0; background: #f4f4f9; z-index: 20000; display: flex; align-items: center; justify-content: center; padding: 20px; }
         .login-card { background: white; padding: 28px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); width: 100%; max-width: 360px; text-align: center; }
-        .slot-chip { display:inline-block; background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; border-radius:4px; padding:1px 5px; font-size:11px; margin:1px 2px 1px 0; font-weight:bold; }
+        .rally-form { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 18px; }
+        .troop-checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0; }
+        .troop-checks label { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: bold; cursor: pointer; background: #fff; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; }
+        .troop-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin: 1px 4px 1px 0; color: #fff; }
+        .tb-archer { background: #dc2626; }
+        .tb-cavalry { background: #0284c7; }
+        .tb-leadership { background: #7c3aed; }
+        .tb-infantry { background: #16a34a; }
     </style>
 </head>
 
@@ -90,7 +96,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
 
     <div class="container" id="main-app" style="display:none;">
         <div class="header">
-            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.4</span></h2>
+            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.5</span></h2>
             <div class="header-actions">
                 <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
                 <button class="btn-action btn-manual" onclick="openManualModal()">➕ 添加/编辑</button>
@@ -105,6 +111,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
             <div class="nav-tabs">
                 <button class="tab-btn active" onclick="switchTab('hierarchy', this)">全员结构</button>
                 <button class="tab-btn" onclick="switchTab('pass4', this)">⚔️ 关四统计</button>
+                <button class="tab-btn" onclick="switchTab('rally-leads', this)">🚩 车头管理</button>
                 <button class="tab-btn" onclick="switchTab('unbound', this)">未绑定 (≥30M)</button>
                 <button class="tab-btn" onclick="switchTab('no-pass4', this)">⚠️ 未填关四 (≥30M)</button>
                 <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号</button>
@@ -126,20 +133,12 @@ Description : Password-protected administrative dashboard with hierarchy view,
         </div>
 
         <div id="tab-pass4" class="tab-content card">
-            <h3>⚔️ 本次关四出战与野战部队统计（4小时时段排班）</h3>
+            <h3>⚔️ 本次关四出战与野战部队统计</h3>
             <div class="stats-grid">
                 <div class="stat-box highlight"><div class="stat-label">有效总野战部队数</div><div class="stat-num" id="p4-sum-marches">0</div></div>
                 <div class="stat-box"><div class="stat-label">已登记总人数</div><div class="stat-num" id="p4-sum-total">0</div></div>
                 <div class="stat-box"><div class="stat-label">本人 / 代打 / 轮流</div><div class="stat-num" id="p4-sum-attend">0 / 0 / 0</div></div>
                 <div class="stat-box danger"><div class="stat-label">❌ 无法参加</div><div class="stat-num" id="p4-sum-absent">0</div></div>
-            </div>
-            <div class="slider-box">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                    <span style="font-weight:bold; color:#0369a1; font-size:14px;">⏱️ 关四开战后时段 <strong id="p4-slider-val" style="font-size:18px; color:#0284c7;">0-4h</strong> 预计出战情况：</span>
-                    <span style="font-size:14px;">可战人数：<strong id="p4-slider-players" style="color:#15803d;">0</strong> 人 | 有效部队：<strong id="p4-slider-marches" style="color:#0369a1;">0</strong> 队</span>
-                </div>
-                <input type="range" id="p4-hour-slider" min="0" max="44" step="4" value="0" style="width:100%; cursor:pointer;" oninput="updateHourSlider()">
-                <div style="display:flex; justify-content:space-between; font-size:12px; color:#64748b; margin-top:4px;"><span>0-4h</span><span>12-16h</span><span>24-28h</span><span>36-40h</span><span>44-48h</span></div>
             </div>
             <div class="filter-bar">
                 <button class="filter-btn active" onclick="setPass4Filter('all', this)">全部</button>
@@ -150,8 +149,31 @@ Description : Password-protected administrative dashboard with hierarchy view,
                 <button class="filter-btn" onclick="loadPass4Data()" style="margin-left:auto;">🔄 刷新</button>
             </div>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>部队数</th><th>可战时段 / 总时长</th><th>状态</th><th>更新时间</th></tr></thead>
-                <tbody id="pass4-body"><tr><td colspan="9">加载中...</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>部队数</th><th>状态</th><th>更新时间</th></tr></thead>
+                <tbody id="pass4-body"><tr><td colspan="8">加载中...</td></tr></tbody>
+            </table>
+        </div>
+
+        <!-- 新增：车头管理页 -->
+        <div id="tab-rally-leads" class="tab-content card">
+            <h3>🚩 车头信息管理 / Rally Leads</h3>
+            <div class="rally-form">
+                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                    <input type="number" id="rl-gov-id" placeholder="输入车头 Governor ID" style="padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; width:210px; font-size:14px;">
+                    <input type="text" id="rl-notes" placeholder="备注（选填，如装备/搭配）" style="padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; flex:1; min-width:180px; font-size:14px;">
+                    <button class="btn-action btn-upload" onclick="saveRallyLead()">💾 保存车头</button>
+                </div>
+                <div class="troop-checks">
+                    <label><input type="checkbox" class="rl-troop-cb" value="archer"> 🏹 弓兵 / Archer</label>
+                    <label><input type="checkbox" class="rl-troop-cb" value="cavalry"> 🐎 骑兵 / Cavalry</label>
+                    <label><input type="checkbox" class="rl-troop-cb" value="leadership"> 👑 领袖 / Leadership</label>
+                    <label><input type="checkbox" class="rl-troop-cb" value="infantry"> 🛡️ 步兵 / Infantry</label>
+                </div>
+                <div id="rl-msg" style="font-size:13px; font-weight:bold; margin-top:4px;"></div>
+            </div>
+            <table>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>车头兵种</th><th>备注</th><th>更新时间</th><th>操作</th></tr></thead>
+                <tbody id="rally-leads-body"><tr><td colspan="9">加载中...</td></tr></tbody>
             </table>
         </div>
 
@@ -230,7 +252,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
 
     <script>
         let adminToken = sessionStorage.getItem('rok_admin_token') || '';
-        let adminData = null, pass4Data = null, pass4Filter = 'all', currentTab = 'hierarchy', searchTimer = null;
+        let adminData = null, pass4Data = null, rallyLeadsData = null, pass4Filter = 'all', currentTab = 'hierarchy', searchTimer = null;
         const RENDER_LIMIT = 100;
 
         function adminFetch(url, options = {}) {
@@ -323,9 +345,84 @@ Description : Password-protected administrative dashboard with hierarchy view,
                 document.getElementById('p4-sum-total').innerText = s.total_registered || 0;
                 document.getElementById('p4-sum-attend').innerText = `${s.count_self || 0} / ${s.count_pilot || 0} / ${s.count_both || 0}`;
                 document.getElementById('p4-sum-absent').innerText = s.count_absent || 0;
-                updateHourSlider();
                 renderPass4Table();
             });
+        }
+
+        function loadRallyLeads() {
+            adminFetch('/api/admin/rally_leads').then(data => {
+                rallyLeadsData = data.leads || [];
+                renderRallyLeadsTable();
+            });
+        }
+
+        function saveRallyLead() {
+            const govId = document.getElementById('rl-gov-id').value.trim();
+            const notes = document.getElementById('rl-notes').value.trim();
+            const troopTypes = Array.from(document.querySelectorAll('.rl-troop-cb:checked')).map(cb => cb.value);
+            const msgEl = document.getElementById('rl-msg');
+            msgEl.innerText = '';
+
+            adminFetch('/api/admin/rally_leads/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gov_id: govId, troop_types: troopTypes, notes: notes })
+            }).then(data => {
+                msgEl.style.color = data.status === 'success' ? '#16a34a' : '#dc2626';
+                msgEl.innerText = data.msg;
+                if (data.status === 'success') {
+                    document.getElementById('rl-gov-id').value = '';
+                    document.getElementById('rl-notes').value = '';
+                    document.querySelectorAll('.rl-troop-cb').forEach(cb => cb.checked = false);
+                    loadRallyLeads();
+                }
+            });
+        }
+
+        function deleteRallyLead(govId, name) {
+            if (!confirm(`确定将 "${name}" (ID: ${govId}) 从车头列表移除吗？`)) return;
+            adminFetch('/api/admin/rally_leads/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gov_id: govId })
+            }).then(data => {
+                if (data.status === 'success') loadRallyLeads();
+                else alert(data.msg);
+            });
+        }
+
+        function renderRallyLeadsTable() {
+            const tbody = document.getElementById('rally-leads-body');
+            if (!rallyLeadsData) return;
+            const kw = document.getElementById('search-input').value.trim().toLowerCase();
+            const list = rallyLeadsData.filter(r => !kw || String(r.id).includes(kw) || (r.name && r.name.toLowerCase().includes(kw)));
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="9">暂无车头记录</td></tr>';
+                return;
+            }
+            const typeMap = {
+                'archer': '<span class="troop-badge tb-archer">🏹 弓兵</span>',
+                'cavalry': '<span class="troop-badge tb-cavalry">🐎 骑兵</span>',
+                'leadership': '<span class="troop-badge tb-leadership">👑 领袖</span>',
+                'infantry': '<span class="troop-badge tb-infantry">🛡️ 步兵</span>'
+            };
+            tbody.innerHTML = list.map(r => {
+                const badges = (r.troop_types || '').split(',').map(t => typeMap[t.trim()] || '').join('');
+                const safeName = (r.name || '').replace(/'/g, "\\'");
+                return `
+                    <tr>
+                        <td>${r.id}</td>
+                        <td><strong>${r.name}</strong></td>
+                        <td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
+                        <td>${Number(r.power || 0).toLocaleString()}</td>
+                        <td>${Number(r.kp || 0).toLocaleString()}</td>
+                        <td>${badges || '-'}</td>
+                        <td>${r.notes || '-'}</td>
+                        <td style="font-size:12px;color:#666;">${r.updated_at}</td>
+                        <td><button class="btn-sm-danger" onclick="deleteRallyLead(${r.id}, '${safeName}')">移除</button></td>
+                    </tr>
+                `;
+            }).join('');
         }
 
         function loadLogs() {
@@ -345,27 +442,6 @@ Description : Password-protected administrative dashboard with hierarchy view,
             });
         }
 
-        function updateHourSlider() {
-            const start = Math.min(44, Math.floor(Number(document.getElementById('p4-hour-slider').value || 0) / 4) * 4);
-            const targetSlot = `${start}-${start + 4}`;
-            document.getElementById('p4-slider-val').innerText = `${targetSlot}h`;
-            if (!pass4Data || !pass4Data.records) return;
-
-            let p = 0, m = 0;
-            pass4Data.records.forEach(r => {
-                if (r.status === 'absent') return;
-                const slots = (r.slots || '').split(',').map(s => s.trim()).filter(Boolean);
-                // 兼容旧数据：若未填新时段格子，则按旧 hours 连续计算
-                const isActive = slots.length > 0 ? slots.includes(targetSlot) : (Number(r.hours || 0) >= (start + 1));
-                if (isActive) {
-                    p++;
-                    m += Number(r.marches || 0);
-                }
-            });
-            document.getElementById('p4-slider-players').innerText = p;
-            document.getElementById('p4-slider-marches').innerText = m;
-        }
-
         function setPass4Filter(filter, btnEl) {
             pass4Filter = filter;
             document.querySelectorAll('#tab-pass4 .filter-btn').forEach(b => b.classList.remove('active'));
@@ -381,27 +457,21 @@ Description : Password-protected administrative dashboard with hierarchy view,
                 (pass4Filter === 'all' || r.status === pass4Filter) &&
                 (!kw || String(r.id).includes(kw) || (r.name && r.name.toLowerCase().includes(kw)))
             );
-            if (list.length === 0) { tbody.innerHTML = '<tr><td colspan="9">暂无匹配记录</td></tr>'; return; }
+            if (list.length === 0) { tbody.innerHTML = '<tr><td colspan="8">暂无匹配记录</td></tr>'; return; }
             const labels = {
                 'self': '<span class="status-badge status-self">✅ 仅本人</span>',
                 'pilot': '<span class="status-badge status-pilot">🤝 仅代打</span>',
                 'both': '<span class="status-badge status-both">🔄 本人+代打</span>',
                 'absent': '<span class="status-badge status-absent">❌ 无法参加</span>'
             };
-            tbody.innerHTML = list.map(r => {
-                const slotsArr = (r.slots || '').split(',').map(s => s.trim()).filter(Boolean);
-                const slotHtml = slotsArr.length > 0
-                    ? slotsArr.map(s => `<span class="slot-chip">${s}h</span>`).join('') + `<div style="font-size:11px;color:#666;margin-top:2px;">共 ${r.hours || 0}h</div>`
-                    : (r.status === 'absent' ? '-' : `<strong>${r.hours || 0} h</strong> <span style="font-size:11px;color:#94a3b8;">(旧格式)</span>`);
-                return `
-                    <tr class="${r.status === 'absent' ? 'row-absent' : ''}">
-                        <td>${r.id}</td><td><strong>${r.name}</strong></td><td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
-                        <td>${Number(r.power).toLocaleString()}</td><td>${Number(r.kp).toLocaleString()}</td>
-                        <td><strong>${r.marches} 队</strong></td><td>${slotHtml}</td>
-                        <td>${labels[r.status] || r.status}</td><td style="font-size:12px;color:#666;">${r.updated_at}</td>
-                    </tr>
-                `;
-            }).join('');
+            tbody.innerHTML = list.map(r => `
+                <tr class="${r.status === 'absent' ? 'row-absent' : ''}">
+                    <td>${r.id}</td><td><strong>${r.name}</strong></td><td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
+                    <td>${Number(r.power).toLocaleString()}</td><td>${Number(r.kp).toLocaleString()}</td>
+                    <td><strong>${r.marches} 队</strong></td>
+                    <td>${labels[r.status] || r.status}</td><td style="font-size:12px;color:#666;">${r.updated_at}</td>
+                </tr>
+            `).join('');
         }
 
         function deleteGovernor(govId, govName) {
@@ -454,6 +524,7 @@ Description : Password-protected administrative dashboard with hierarchy view,
 
         function applySearchFilter(showAll = false) {
             if (currentTab === 'pass4') return pass4Data ? renderPass4Table() : loadPass4Data();
+            if (currentTab === 'rally-leads') return rallyLeadsData ? renderRallyLeadsTable() : loadRallyLeads();
             if (currentTab === 'logs') return loadLogs();
             if (!adminData) return;
             const kw = document.getElementById('search-input').value.trim().toLowerCase();
