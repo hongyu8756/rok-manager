@@ -2,12 +2,13 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.3 (Soft Delete Recycle Bin, Audit Logs & Admin Password Auth)
+Version     : 2.4 (4-Hour Time Slots for Pass 4, Recycle Bin, Audit Logs, Auth)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
+Updated     : 2026-12-22
 Description : Flask core server application providing REST APIs for player 
               searches, farm batch bindings/unbindings, lossless CSV upload, 
-              soft delete/restore, audit logging, and password-protected admin.
+              soft delete/restore, audit logging, 4h Pass 4 slots, and auth.
 =============================================================================
 """
 
@@ -61,6 +62,7 @@ def ensure_tables(cursor, is_pg):
                 marches INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL DEFAULT 'self',
                 hours REAL DEFAULT 0,
+                slots TEXT DEFAULT '',
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -183,17 +185,18 @@ def search_gov(gov_id):
 
         gov = dict(gov_row)
 
-        # 3. 查询关四登记
+        # 3. 查询关四登记（含 slots 时段）
         pass4_info = None
         try:
             cursor.execute(
-                f'SELECT marches, status, COALESCE(hours, 0) AS hours, updated_at FROM pass4_stats WHERE gov_id = {p}',
+                f'SELECT marches, status, COALESCE(hours, 0) AS hours, COALESCE(slots, \'\') AS slots, updated_at FROM pass4_stats WHERE gov_id = {p}',
                 (gov_id,)
             )
             p4_row = cursor.fetchone()
             if p4_row:
                 p4_dict = dict(p4_row)
                 p4_dict['hours'] = float(p4_dict.get('hours') or 0)
+                p4_dict['slots'] = p4_dict.get('slots') or ''
                 p4_dict['updated_at'] = format_dt(p4_dict.get('updated_at'))
                 pass4_info = p4_dict
         except Exception:
@@ -242,7 +245,7 @@ def save_pass4():
     gov_id = data.get('gov_id')
     marches = data.get('marches')
     status = data.get('status')
-    hours_raw = data.get('hours', 0)
+    slots_raw = data.get('slots', [])
 
     if not gov_id:
         return jsonify({'status': 'error', 'msg': '缺少玩家 ID / Missing Governor ID'})
@@ -256,10 +259,19 @@ def save_pass4():
     except (ValueError, TypeError):
         return jsonify({'status': 'error', 'msg': '请输入有效的部队数量 (1-7)'})
 
-    try:
-        hours_val = max(0.0, float(hours_raw or 0))
-    except (ValueError, TypeError):
-        hours_val = 0.0
+    # 处理 4 小时时段格子（0-4, 4-8, ..., 44-48）
+    valid_slots = [f"{h}-{h+4}" for h in range(0, 48, 4)]
+    if status == 'absent':
+        selected_slots = []
+    else:
+        if isinstance(slots_raw, str):
+            slots_list = [s.strip() for s in slots_raw.split(',') if s.strip()]
+        else:
+            slots_list = [str(s).strip() for s in (slots_raw or [])]
+        selected_slots = [s for s in slots_list if s in valid_slots]
+
+    slots_str = ','.join(selected_slots)
+    hours_val = float(len(selected_slots) * 4)
 
     conn, is_pg = get_db()
     try:
@@ -267,26 +279,28 @@ def save_pass4():
         ensure_tables(cursor, is_pg)
         if is_pg:
             cursor.execute('''
-                INSERT INTO pass4_stats (gov_id, marches, status, hours, updated_at)
-                VALUES (%s, %s, %s, %s, NOW())
+                INSERT INTO pass4_stats (gov_id, marches, status, hours, slots, updated_at)
+                VALUES (%s, %s, %s, %s, %s, NOW())
                 ON CONFLICT (gov_id) DO UPDATE
                 SET marches = EXCLUDED.marches,
                     status = EXCLUDED.status,
                     hours = EXCLUDED.hours,
+                    slots = EXCLUDED.slots,
                     updated_at = NOW()
-            ''', (int(gov_id), marches_int, status, hours_val))
+            ''', (int(gov_id), marches_int, status, hours_val, slots_str))
         else:
             cursor.execute('''
-                INSERT INTO pass4_stats (gov_id, marches, status, hours, updated_at)
-                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO pass4_stats (gov_id, marches, status, hours, slots, updated_at)
+                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(gov_id) DO UPDATE SET
                     marches = excluded.marches,
                     status = excluded.status,
                     hours = excluded.hours,
+                    slots = excluded.slots,
                     updated_at = CURRENT_TIMESTAMP
-            ''', (int(gov_id), marches_int, status, hours_val))
+            ''', (int(gov_id), marches_int, status, hours_val, slots_str))
 
-        log_action(cursor, is_pg, '关四登记', int(gov_id), f'部队:{marches_int}队, 状态:{status}, 时长:{hours_val}h', actor='player')
+        log_action(cursor, is_pg, '关四登记', int(gov_id), f'部队:{marches_int}队, 状态:{status}, 时段:{slots_str or "无"} ({hours_val}h)', actor='player')
         conn.commit()
         cursor.close()
         return jsonify({'status': 'success', 'msg': '✅ 关四信息已保存！ / Pass 4 info saved!'})
@@ -410,6 +424,7 @@ def admin_pass4():
                    p.marches,
                    p.status,
                    COALESCE(p.hours, 0) AS hours,
+                   COALESCE(p.slots, '') AS slots,
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
@@ -424,6 +439,7 @@ def admin_pass4():
                    p.marches,
                    p.status,
                    COALESCE(p.hours, 0) AS hours,
+                   COALESCE(p.slots, '') AS slots,
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
@@ -439,6 +455,7 @@ def admin_pass4():
         for r in rows:
             d = dict(r)
             d['hours'] = float(d.get('hours') or 0)
+            d['slots'] = d.get('slots') or ''
             d['updated_at'] = format_dt(d.get('updated_at'))
 
             st = d.get('status')
