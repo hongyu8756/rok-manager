@@ -2,11 +2,11 @@
 =============================================================================
 File Name   : index.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.9 (Pass 4 March Count & Attendance Toggle)
+Version     : 2.1 (Pass 4 4-Option Status & Playable Hours Input)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Bilingual frontend interface for player search, farm account 
-              batch binding/unbinding, Pass 4 march registration, and contact.
+              batch binding/unbinding, Pass 4 march/hours registration, and contact.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -226,7 +226,6 @@ Description : Bilingual frontend interface for player search, farm account
             font-size: 0.95em;
         }
 
-        /* 二选一功能切换选项卡 */
         .action-switcher {
             display: flex;
             gap: 10px;
@@ -265,7 +264,6 @@ Description : Bilingual frontend interface for player search, farm account
             display: block;
         }
 
-        /* 关四单选选项卡片 */
         .radio-group {
             display: flex;
             flex-direction: column;
@@ -342,13 +340,11 @@ Description : Bilingual frontend interface for player search, farm account
 
 <body>
 
-    <!-- 服务器唤醒友好提示条 -->
     <div id="wake-banner">
         ⏳ 正在连接王国数据库，首次唤醒约需 30 秒，请勿刷新页面...<br>
         <span style="font-weight:normal; font-size:12px;">Connecting to Kingdom Database, initial wake-up takes ~30s...</span>
     </div>
 
-    <!-- 全服数据更新日期提示条 -->
     <div id="player-update-bar" class="update-bar">
         📅 数据版本加载中... / Loading data version...
     </div>
@@ -384,7 +380,6 @@ Description : Bilingual frontend interface for player search, farm account
 
         <hr style="border: 0; border-top: 1px solid #eee; margin: 25px 0 10px 0;">
 
-        <!-- 二选一切换：绑定农场 / 关四登记 -->
         <div class="action-switcher">
             <button type="button" id="sw-btn-bind" class="switch-btn active" onclick="switchActionPanel('bind')">
                 🔗 绑定农场 / Bind Farms
@@ -427,7 +422,7 @@ Description : Bilingual frontend interface for player search, farm account
             <p id="bind-msg"></p>
         </div>
 
-        <!-- 面板 2：关四野战部队与出战状态登记 -->
+        <!-- 面板 2：关四野战部队、4选1状态与可参战小时数 -->
         <div id="panel-pass4" class="action-panel">
             <h4 style="margin-top: 0;">⚔️ 本次关四出战登记 <span class="en-title" style="display:inline;">Pass 4 Registration</span></h4>
 
@@ -452,17 +447,26 @@ Description : Bilingual frontend interface for player search, farm account
             <div class="radio-group">
                 <label class="radio-option">
                     <input type="radio" name="p4-status" value="self" checked>
-                    <span>✅ 本人参加 / Attending (Self)</span>
+                    <span>✅ 仅本人参加 / Self Only</span>
                 </label>
                 <label class="radio-option">
                     <input type="radio" name="p4-status" value="pilot">
-                    <span>🤝 代打参加 / Attending (Pilot)</span>
+                    <span>🤝 仅代打参加 / Pilot Only</span>
+                </label>
+                <label class="radio-option">
+                    <input type="radio" name="p4-status" value="both">
+                    <span>🔄 本人 + 代打轮流 / Self + Pilot</span>
                 </label>
                 <label class="radio-option">
                     <input type="radio" name="p4-status" value="absent">
                     <span>❌ 无法参加 / Cannot Attend</span>
                 </label>
             </div>
+
+            <label for="p4-hours" style="font-weight:bold; font-size:14px; display:block; margin-top:6px;">
+                关四后预计可参战时长（小时） / Playable Hours After Pass 4:
+            </label>
+            <input type="number" id="p4-hours" min="0" step="0.5" placeholder="例如：4、12、24、48（无法参加可填 0）" value="12">
 
             <button id="btn-save-p4" onclick="savePass4Stats()" class="btn-success">
                 💾 提交关四信息 / Save Pass 4 Info
@@ -473,14 +477,12 @@ Description : Bilingual frontend interface for player search, farm account
         <button onclick="closeInfo()" class="btn-danger" style="margin-top: 15px;">退出 / Exit</button>
     </div>
 
-    <!-- 底部客服提示 -->
     <div class="contact-footer">
         💬 如有任何问题，请在游戏内私信联系 <strong style="color: #0f172a;">PIKA 兽</strong><br>
         <span style="font-size: 12px; color: #94a3b8;">For any issues or questions, please DM <strong style="color: #475569;">PIKA 兽</strong> in-game</span>
     </div>
 
     <script>
-        // 自动检测 Render 休眠唤醒延迟（超过 2.5 秒未返回则显示友好提示）
         (function() {
             const origFetch = window.fetch;
             let pendingCount = 0;
@@ -542,6 +544,13 @@ Description : Bilingual frontend interface for player search, farm account
         let currentPreviewFarm = null;
         let stagingFarms = [];
 
+        const p4StatusMap = {
+            'self': '✅ 仅本人参加',
+            'pilot': '🤝 仅代打参加',
+            'both': '🔄 本人+代打轮流',
+            'absent': '❌ 无法参加'
+        };
+
         function renderPass4Form(p4) {
             const noteEl = document.getElementById('p4-current-status');
             const msgEl = document.getElementById('p4-msg');
@@ -549,18 +558,15 @@ Description : Bilingual frontend interface for player search, farm account
 
             if (p4) {
                 document.getElementById('p4-marches').value = String(p4.marches || 1);
+                document.getElementById('p4-hours').value = (p4.hours !== undefined && p4.hours !== null) ? p4.hours : 0;
                 const radio = document.querySelector(`input[name="p4-status"][value="${p4.status}"]`);
                 if (radio) radio.checked = true;
 
-                const statusMap = {
-                    'self': '✅ 本人参加',
-                    'pilot': '🤝 代打参加',
-                    'absent': '❌ 无法参加'
-                };
                 noteEl.style.display = 'block';
-                noteEl.innerHTML = `已登记记录：<strong>${p4.marches} 队</strong> | 状态：<strong>${statusMap[p4.status] || p4.status}</strong><br><span style="color:#666;">上次更新：${p4.updated_at || '-'}</span>`;
+                noteEl.innerHTML = `已登记记录：<strong>${p4.marches} 队</strong> | <strong>${p4.hours || 0} 小时</strong> | 状态：<strong>${p4StatusMap[p4.status] || p4.status}</strong><br><span style="color:#666;">上次更新：${p4.updated_at || '-'}</span>`;
             } else {
                 document.getElementById('p4-marches').value = '5';
+                document.getElementById('p4-hours').value = '12';
                 const defaultRadio = document.querySelector('input[name="p4-status"][value="self"]');
                 if (defaultRadio) defaultRadio.checked = true;
                 noteEl.style.display = 'none';
@@ -570,6 +576,7 @@ Description : Bilingual frontend interface for player search, farm account
         function savePass4Stats() {
             if (!currentMainId) return;
             const marches = document.getElementById('p4-marches').value;
+            const hours = document.getElementById('p4-hours').value || 0;
             const statusRadio = document.querySelector('input[name="p4-status"]:checked');
             const status = statusRadio ? statusRadio.value : 'self';
             const btn = document.getElementById('btn-save-p4');
@@ -584,7 +591,8 @@ Description : Bilingual frontend interface for player search, farm account
                 body: JSON.stringify({
                     gov_id: currentMainId,
                     marches: Number(marches),
-                    status: status
+                    status: status,
+                    hours: Number(hours)
                 })
             })
             .then(res => res.json())
@@ -592,14 +600,9 @@ Description : Bilingual frontend interface for player search, farm account
                 msgEl.innerText = data.msg;
                 msgEl.className = data.status === 'success' ? 'success' : 'error';
                 if (data.status === 'success') {
-                    const statusMap = {
-                        'self': '✅ 本人参加',
-                        'pilot': '🤝 代打参加',
-                        'absent': '❌ 无法参加'
-                    };
                     const noteEl = document.getElementById('p4-current-status');
                     noteEl.style.display = 'block';
-                    noteEl.innerHTML = `已登记记录：<strong>${marches} 队</strong> | 状态：<strong>${statusMap[status]}</strong><br><span style="color:#666;">刚刚更新</span>`;
+                    noteEl.innerHTML = `已登记记录：<strong>${marches} 队</strong> | <strong>${hours} 小时</strong> | 状态：<strong>${p4StatusMap[status] || status}</strong><br><span style="color:#666;">刚刚更新</span>`;
                 }
             })
             .catch(() => {
@@ -744,29 +747,23 @@ Description : Bilingual frontend interface for player search, farm account
 
         function confirmAddToStaging() {
             if (!currentPreviewFarm) return;
-            
             stagingFarms.push(currentPreviewFarm);
             currentPreviewFarm = null;
-            
             document.getElementById('farm-preview-card').style.display = 'none';
             document.getElementById('farm-id-input').value = '';
             document.getElementById('bind-msg').innerText = '';
-
             renderStagingList();
         }
 
         function renderStagingList() {
             const listEl = document.getElementById('staging-list');
             const stagingArea = document.getElementById('staging-area');
-            
             if (stagingFarms.length === 0) {
                 stagingArea.style.display = 'none';
                 return;
             }
-
             stagingArea.style.display = 'block';
             document.getElementById('staging-count').innerText = stagingFarms.length;
-            
             listEl.innerHTML = stagingFarms.map((f, index) => `
                 <div class="staging-item">
                     <span><strong>${f.name}</strong> <span class="ch-badge">CH ${f.ch || 'N/A'}</span> (ID: ${f.id}) - 战力: ${Number(f.power).toLocaleString()}</span>
@@ -782,7 +779,6 @@ Description : Bilingual frontend interface for player search, farm account
 
         function submitBatchBind() {
             if (stagingFarms.length === 0) return;
-            
             const farmIds = stagingFarms.map(f => f.id);
             const bindBtn = document.getElementById('btn-batch-bind');
             bindBtn.disabled = true;
@@ -798,7 +794,6 @@ Description : Bilingual frontend interface for player search, farm account
                 const bindMsg = document.getElementById('bind-msg');
                 bindMsg.innerHTML = data.msg;
                 bindMsg.className = data.status === 'error' ? 'error' : 'success';
-
                 if (data.status === 'success' || data.status === 'warning') {
                     stagingFarms = [];
                     renderStagingList();
@@ -813,7 +808,6 @@ Description : Bilingual frontend interface for player search, farm account
 
         function unbindFarm(farmId) {
             if (!confirm('确定要解绑该农场吗？ / Are you sure you want to unbind this farm?')) return;
-
             fetch('/api/unbind', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
