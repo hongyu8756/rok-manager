@@ -2,12 +2,12 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.0 (Manual Governor Add/Edit, Pass 4 Stats & CSV Upload)
+Version     : 2.1 (Pass 4 4-Option Status, Hours & Manual Governor Maintenance)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Flask core server application providing REST APIs for player 
               searches, farm batch bindings/unbindings, admin CSV upload, 
-              manual governor maintenance, Pass 4 march & attendance stats.
+              manual governor maintenance, Pass 4 march & hours statistics.
 =============================================================================
 """
 
@@ -50,13 +50,14 @@ def release_db(conn, is_pg):
         conn.close()
 
 def ensure_pass4_table(cursor, is_pg):
-    """确保 SQLite 本地环境下也存在 pass4_stats 表"""
+    """确保 SQLite 本地环境下也存在 pass4_stats 表及 hours 字段"""
     if not is_pg:
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS pass4_stats (
                 gov_id INTEGER PRIMARY KEY,
                 marches INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL DEFAULT 'self',
+                hours REAL DEFAULT 0,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -128,7 +129,7 @@ def search_gov(gov_id):
                 'msg': 'Farm account detected, redirected to main. / 该账号为农场号，已自动跳转至主账号。'
             })
 
-        # 2. 包含 "CH" 字段的主账号查询
+        # 2. 查询主账号
         query_main = f'''
             SELECT "Governor ID" AS id, 
                    "Governor Name" AS name, 
@@ -149,12 +150,13 @@ def search_gov(gov_id):
         pass4_info = None
         try:
             cursor.execute(
-                f'SELECT marches, status, updated_at FROM pass4_stats WHERE gov_id = {placeholder}',
+                f'SELECT marches, status, COALESCE(hours, 0) AS hours, updated_at FROM pass4_stats WHERE gov_id = {placeholder}',
                 (gov_id,)
             )
             p4_row = cursor.fetchone()
             if p4_row:
                 p4_dict = dict(p4_row)
+                p4_dict['hours'] = float(p4_dict.get('hours') or 0)
                 u_val = p4_dict.get('updated_at')
                 if u_val:
                     tz_8 = timezone(timedelta(hours=8))
@@ -166,7 +168,7 @@ def search_gov(gov_id):
         except Exception:
             pass
 
-        # 4. 包含 "CH" 字段的农场号查询
+        # 4. 查询名下农场号
         query_farms = f'''
             SELECT g."Governor ID" AS id, 
                    g."Governor Name" AS name, 
@@ -211,24 +213,32 @@ def search_gov(gov_id):
 
 @app.route('/api/pass4/save', methods=['POST'])
 def save_pass4():
-    """保存或更新玩家的关四野战部队数量与参加状态"""
+    """保存或更新玩家的关四野战部队数量、参加状态（4选1）及可参战小时数"""
     data = request.json or {}
     gov_id = data.get('gov_id')
     marches = data.get('marches')
     status = data.get('status')
+    hours_raw = data.get('hours', 0)
 
     if not gov_id:
         return jsonify({'status': 'error', 'msg': '缺少玩家 ID / Missing Governor ID'})
 
-    if status not in ('self', 'pilot', 'absent'):
+    if status not in ('self', 'pilot', 'both', 'absent'):
         return jsonify({'status': 'error', 'msg': '请选择有效的参加状态 / Invalid status'})
 
     try:
         marches_int = int(marches)
         if marches_int < 1 or marches_int > 7:
-            return jsonify({'status': 'error', 'msg': '野战部队数量必须在 1 到 7 之间 / Marches must be between 1 and 7'})
+            return jsonify({'status': 'error', 'msg': '野战部队数量必须在 1 到 7 之间 / Marches must be 1-7'})
     except (ValueError, TypeError):
-        return jsonify({'status': 'error', 'msg': '请输入有效的部队数量 (1-7) / Invalid march count'})
+        return jsonify({'status': 'error', 'msg': '请输入有效的部队数量 (1-7)'})
+
+    try:
+        hours_val = float(hours_raw or 0)
+        if hours_val < 0:
+            hours_val = 0
+    except (ValueError, TypeError):
+        hours_val = 0
 
     conn, is_pg = get_db()
     try:
@@ -237,29 +247,28 @@ def save_pass4():
 
         if is_pg:
             cursor.execute('''
-                INSERT INTO pass4_stats (gov_id, marches, status, updated_at)
-                VALUES (%s, %s, %s, NOW())
+                INSERT INTO pass4_stats (gov_id, marches, status, hours, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
                 ON CONFLICT (gov_id) DO UPDATE
                 SET marches = EXCLUDED.marches,
                     status = EXCLUDED.status,
+                    hours = EXCLUDED.hours,
                     updated_at = NOW()
-            ''', (int(gov_id), marches_int, status))
+            ''', (int(gov_id), marches_int, status, hours_val))
         else:
             cursor.execute('''
-                INSERT INTO pass4_stats (gov_id, marches, status, updated_at)
-                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO pass4_stats (gov_id, marches, status, hours, updated_at)
+                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(gov_id) DO UPDATE SET
                     marches = excluded.marches,
                     status = excluded.status,
+                    hours = excluded.hours,
                     updated_at = CURRENT_TIMESTAMP
-            ''', (int(gov_id), marches_int, status))
+            ''', (int(gov_id), marches_int, status, hours_val))
 
         conn.commit()
         cursor.close()
-        return jsonify({
-            'status': 'success',
-            'msg': '✅ 关四信息已保存！ / Pass 4 info saved!'
-        })
+        return jsonify({'status': 'success', 'msg': '✅ 关四信息已保存！ / Pass 4 info saved!'})
     except Exception as e:
         conn.rollback()
         return jsonify({'status': 'error', 'msg': '保存失败 / Save failed: ' + str(e)})
@@ -268,7 +277,7 @@ def save_pass4():
 
 @app.route('/api/admin/pass4')
 def admin_pass4():
-    """管理员后台获取关四统计列表与有效总野战部队数（忽略无法参加）"""
+    """管理员后台获取关四统计列表、有效总部队数（忽略无法参加）及可参战时长"""
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
@@ -282,6 +291,7 @@ def admin_pass4():
                    COALESCE(g."Total KP", 0) AS kp,
                    p.marches,
                    p.status,
+                   COALESCE(p.hours, 0) AS hours,
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
@@ -294,6 +304,7 @@ def admin_pass4():
                    COALESCE(g."Total KP", 0) AS kp,
                    p.marches,
                    p.status,
+                   COALESCE(p.hours, 0) AS hours,
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
@@ -306,10 +317,12 @@ def admin_pass4():
         total_valid_marches = 0
         count_self = 0
         count_pilot = 0
+        count_both = 0
         count_absent = 0
 
         for r in rows:
             d = dict(r)
+            d['hours'] = float(d.get('hours') or 0)
             u_val = d.get('updated_at')
             if u_val:
                 dt = datetime.fromisoformat(u_val.replace('Z', '+00:00')) if isinstance(u_val, str) else u_val
@@ -326,6 +339,9 @@ def admin_pass4():
             elif st == 'pilot':
                 count_pilot += 1
                 total_valid_marches += int(d.get('marches') or 0)
+            elif st == 'both':
+                count_both += 1
+                total_valid_marches += int(d.get('marches') or 0)
             elif st == 'absent':
                 count_absent += 1
 
@@ -339,6 +355,7 @@ def admin_pass4():
                 'total_valid_marches': total_valid_marches,
                 'count_self': count_self,
                 'count_pilot': count_pilot,
+                'count_both': count_both,
                 'count_absent': count_absent
             }
         })
