@@ -2,845 +2,276 @@
 =============================================================================
 File Name   : index.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.1 (Pass 4 4-Option Status & Playable Hours Input)
+Version     : 2.4 (4-Hour Time Slot Selector for Pass 4)
 Author      : ROK Kingdom Management Team
-Created     : 2026-10-21
-Description : Bilingual frontend interface for player search, farm account 
-              batch binding/unbinding, Pass 4 march/hours registration, and contact.
+Updated     : 2026-12-22
+Description : Player-facing portal for searching accounts, binding farms,
+              and registering Pass 4 participation with 4h time slots.
 =============================================================================
 -->
 <!DOCTYPE html>
 <html lang="zh">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Account Management | 账号管理系统</title>
+    <title>ROK Kingdom Portal | 王国账号与关四登记</title>
     <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            max-width: 650px;
-            margin: 24px auto;
-            padding: 15px;
-            background: #f4f4f9;
-        }
-
-        .update-bar {
-            background: #e2e8f0;
-            color: #334155;
-            padding: 10px 15px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: bold;
-            margin-bottom: 15px;
-            text-align: center;
-            border: 1px solid #cbd5e1;
-        }
-
-        .update-bar.today {
-            background: #d4edda;
-            color: #155724;
-            border-color: #c3e6cb;
-        }
-
-        .card {
-            background: white;
-            padding: 22px;
-            border-radius: 8px;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
-            margin-bottom: 20px;
-        }
-
-        .en-title {
-            font-size: 0.8em;
-            color: #666;
-            font-weight: normal;
-            display: block;
-            margin-top: 5px;
-        }
-
-        input, select {
-            padding: 12px;
-            margin: 8px 0;
-            width: 100%;
-            box-sizing: border-box;
-            font-size: 16px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            background: white;
-        }
-
-        button {
-            padding: 12px;
-            margin: 8px 0;
-            width: 100%;
-            box-sizing: border-box;
-            font-size: 16px;
-            font-weight: bold;
-            background: #007bff;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background: #0056b3;
-        }
-
-        button:disabled {
-            background: #94a3b8;
-            cursor: not-allowed;
-        }
-
-        .btn-secondary {
-            background: #6c757d;
-        }
-
-        .btn-secondary:hover {
-            background: #5a6268;
-        }
-
-        .btn-success {
-            background: #28a745;
-        }
-
-        .btn-success:hover {
-            background: #218838;
-        }
-
-        .btn-danger {
-            background: #dc3545;
-        }
-
-        .btn-danger:hover {
-            background: #c82333;
-        }
-
-        .btn-sm-danger {
-            background: #dc3545;
-            color: white;
-            border: none;
-            padding: 5px 10px;
-            font-size: 0.85em;
-            border-radius: 4px;
-            cursor: pointer;
-            float: right;
-            width: auto;
-            margin: 0;
-        }
-
-        .error {
-            color: #dc3545;
-            font-weight: bold;
-            margin-top: 10px;
-        }
-
-        .success {
-            color: #28a745;
-            font-weight: bold;
-            margin-top: 10px;
-        }
-
-        .warning-box {
-            background: #fff3cd;
-            color: #856404;
-            border: 1px solid #ffeeba;
-            padding: 10px;
-            border-radius: 4px;
-            margin-bottom: 15px;
-            font-size: 0.9em;
-        }
-
-        #gov-info {
-            display: none;
-        }
-
-        .farm-list {
-            margin-top: 20px;
-            border-top: 1px solid #eee;
-            padding-top: 15px;
-        }
-
-        .farm-item {
-            margin-bottom: 10px;
-            padding: 10px;
-            background: #f8f9fa;
-            border-radius: 6px;
-            border: 1px solid #e9ecef;
-        }
-
-        .data-label {
-            color: #666;
-            font-size: 0.9em;
-        }
-
-        .kp-alert {
-            color: #d9534f;
-            font-weight: bold;
-        }
-
-        .preview-card {
-            background: #e9ecef;
-            border-left: 4px solid #007bff;
-            padding: 12px;
-            border-radius: 4px;
-            margin: 10px 0;
-        }
-
-        .staging-box {
-            background: #f8f9fa;
-            border: 1px dashed #007bff;
-            padding: 12px;
-            border-radius: 6px;
-            margin-top: 15px;
-        }
-
-        .staging-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: white;
-            padding: 8px 12px;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            margin-bottom: 6px;
-        }
-
-        .ch-badge {
-            background: #17a2b8;
-            color: white;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-size: 0.85em;
-            font-weight: bold;
-        }
-
-        .total-power-box {
-            background: #f0f9ff;
-            border: 1px solid #bae6fd;
-            color: #0369a1;
-            padding: 10px 14px;
-            border-radius: 6px;
-            margin-top: 12px;
-            font-size: 0.95em;
-        }
-
-        .action-switcher {
-            display: flex;
-            gap: 10px;
-            margin: 20px 0 16px 0;
-        }
-
-        .switch-btn {
-            flex: 1;
-            padding: 12px 8px;
-            margin: 0;
-            background: #e9ecef;
-            color: #495057;
-            border: 2px solid transparent;
-            border-radius: 6px;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-
-        .switch-btn:hover {
-            background: #dde2e6;
-        }
-
-        .switch-btn.active {
-            background: #e7f1ff;
-            color: #0056b3;
-            border-color: #007bff;
-        }
-
-        .action-panel {
-            display: none;
-            padding-top: 6px;
-        }
-
-        .action-panel.active {
-            display: block;
-        }
-
-        .radio-group {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            margin: 10px 0 16px 0;
-        }
-
-        .radio-option {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 11px 14px;
-            border: 1px solid #ced4da;
-            border-radius: 6px;
-            cursor: pointer;
-            background: #f8f9fa;
-            font-size: 15px;
-        }
-
-        .radio-option:hover {
-            background: #e9ecef;
-        }
-
-        .radio-option input[type="radio"] {
-            width: auto;
-            margin: 0;
-            transform: scale(1.2);
-        }
-
-        .p4-status-note {
-            background: #f8f9fa;
-            border-left: 4px solid #28a745;
-            padding: 8px 12px;
-            border-radius: 4px;
-            font-size: 13px;
-            color: #333;
-            margin-bottom: 12px;
-        }
-
-        .contact-footer {
-            text-align: center;
-            color: #64748b;
-            font-size: 13px;
-            margin-top: 24px;
-            padding: 12px;
-            background: #ffffff;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-            line-height: 1.6;
-        }
-
-        #wake-banner {
-            display: none;
-            position: fixed;
-            top: 16px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: #fff3cd;
-            color: #856404;
-            border: 1px solid #ffeeba;
-            padding: 12px 20px;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-            z-index: 9999;
-            font-size: 14px;
-            font-weight: bold;
-            text-align: center;
-            width: 85%;
-            max-width: 450px;
-            line-height: 1.5;
-        }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 16px; background: #f1f5f9; color: #0f172a; }
+        .container { max-width: 720px; margin: 0 auto; }
+        .card { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        h1 { font-size: 22px; margin: 0 0 8px 0; text-align: center; }
+        .subtitle { text-align: center; color: #64748b; font-size: 13px; margin-bottom: 16px; }
+        .search-row { display: flex; gap: 8px; }
+        .search-row input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; }
+        .btn { padding: 10px 16px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px; color: #fff; background: #0284c7; }
+        .btn-green { background: #16a34a; }
+        .btn-red { background: #dc2626; padding: 5px 10px; font-size: 12px; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #e0f2fe; color: #0369a1; }
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+        .info-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; text-align: center; }
+        .info-label { font-size: 12px; color: #64748b; }
+        .info-val { font-size: 16px; font-weight: bold; margin-top: 2px; }
+        .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin-top: 8px; }
+        .slot-btn { padding: 9px 4px; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; }
+        .slot-btn.active { border-color: #0284c7; background: #0284c7; color: #fff; }
+        label { font-size: 13px; font-weight: bold; display: block; margin-top: 12px; margin-bottom: 4px; }
+        select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        .msg { font-size: 13px; font-weight: bold; margin-top: 10px; }
+        .footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 18px; }
     </style>
 </head>
-
 <body>
-
-    <div id="wake-banner">
-        ⏳ 正在连接王国数据库，首次唤醒约需 30 秒，请勿刷新页面...<br>
-        <span style="font-weight:normal; font-size:12px;">Connecting to Kingdom Database, initial wake-up takes ~30s...</span>
-    </div>
-
-    <div id="player-update-bar" class="update-bar">
-        📅 数据版本加载中... / Loading data version...
-    </div>
-
+<div class="container">
     <div class="card">
-        <h2 style="margin-top: 0;">🔍 搜索账号 <span class="en-title">Search Player Account</span></h2>
-        <input type="number" id="search-id" placeholder="请输入玩家 ID / Enter Player ID" onkeypress="if(event.key==='Enter') searchGov()">
-        <button id="btn-search" onclick="searchGov()">搜 索 / Search</button>
-        <p id="search-msg"></p>
+        <h1>⚔️ 王国账号查询与关四登记</h1>
+        <div class="subtitle" id="status-line">数据更新状态加载中... / Loading data status...</div>
+        <div class="search-row">
+            <input type="number" id="search-id" placeholder="输入 Governor ID / Enter Governor ID" onkeypress="if(event.key==='Enter') searchAccount()">
+            <button class="btn" onclick="searchAccount()">查询 / Search</button>
+        </div>
+        <div id="search-msg" class="msg"></div>
     </div>
 
-    <div class="card" id="gov-info">
-        <div id="kp-warning-banner" class="warning-box" style="display:none;">
-            ⚠️ <strong>警告 / Warning:</strong> 检测到绑定农场的 KP 高于主账号！/ Detected farm KP higher than main account!
-        </div>
-
-        <h2 id="g-name" style="margin-top: 0; color: #333;"></h2>
-        <p><strong>ID:</strong> <span id="g-id"></span></p>
-        <p><strong>市政厅等级 <span class="data-label">/ City Hall (CH):</span></strong> <span id="g-ch" class="ch-badge"></span></p>
-        <p><strong>主号战力 <span class="data-label">/ Main Power:</span></strong> <span id="g-power"></span></p>
-        <p><strong>击杀分 <span class="data-label">/ KP:</span></strong> <span id="g-kp"></span></p>
-        <p><strong>绑定农场数 <span class="data-label">/ Farm Count:</span></strong> <span id="g-count"
-                style="color: #007bff; font-weight: bold;"></span></p>
-
-        <div id="total-power-wrapper" class="total-power-box" style="display:none;">
-            📊 <strong>账号总战力 <span style="font-weight:normal;">(主号+农场 / Total Power)</span>:</strong> <span id="g-total-power" style="font-weight:bold;"></span>
-        </div>
-
-        <div class="farm-list" id="farm-list">
-            <h4 style="margin-top: 0;">名下农场 <span class="data-label">/ Bound Farms:</span></h4>
-            <div id="farms"></div>
-        </div>
-
-        <hr style="border: 0; border-top: 1px solid #eee; margin: 25px 0 10px 0;">
-
-        <div class="action-switcher">
-            <button type="button" id="sw-btn-bind" class="switch-btn active" onclick="switchActionPanel('bind')">
-                🔗 绑定农场 / Bind Farms
-            </button>
-            <button type="button" id="sw-btn-pass4" class="switch-btn" onclick="switchActionPanel('pass4')">
-                ⚔️ 关四登记 / Pass 4 Stats
-            </button>
-        </div>
-
-        <!-- 面板 1：绑定新农场 -->
-        <div id="panel-bind" class="action-panel active">
-            <h4 style="margin-top: 0;">➕ 绑定新农场 <span class="en-title" style="display:inline;">Bind New Farm</span></h4>
-            
-            <div style="display: flex; gap: 8px;">
-                <input type="number" id="farm-id-input" placeholder="请输入农场 ID / Enter Farm ID" style="margin:0;" onkeypress="if(event.key==='Enter') verifyFarm()">
-                <button id="btn-verify" onclick="verifyFarm()" class="btn-secondary" style="width: auto; white-space: nowrap; margin:0;">验证账号 / Verify</button>
+    <div id="result-area" style="display:none;">
+        <!-- 主账号信息 -->
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <h2 style="margin:0; font-size:18px;">👑 <span id="gov-name"></span></h2>
+                <span class="badge">CH <span id="gov-ch"></span></span>
             </div>
-
-            <div id="farm-preview-card" class="preview-card" style="display:none;">
-                <p style="margin:0 0 8px 0;">
-                    <strong>确认账号：</strong><span id="pv-name" style="color:#007bff; font-weight:bold;"></span> 
-                    | CH: <span id="pv-ch" class="ch-badge"></span>
-                    | 战力: <span id="pv-power"></span> 
-                    | KP: <span id="pv-kp"></span>
-                </p>
-                <button onclick="confirmAddToStaging()" class="btn-success" style="padding: 8px 12px; font-size: 0.95em; margin:0;">
-                    ＋ 确认无误，加入待绑定列表 / Add to List
-                </button>
+            <div class="info-grid">
+                <div class="info-box"><div class="info-label">ID</div><div class="info-val" id="gov-id"></div></div>
+                <div class="info-box"><div class="info-label">主号战力 / Power</div><div class="info-val" id="gov-power"></div></div>
+                <div class="info-box"><div class="info-label">击杀分 / Total KP</div><div class="info-val" id="gov-kp"></div></div>
+                <div class="info-box"><div class="info-label">含农场总战力</div><div class="info-val" id="total-power"></div></div>
             </div>
-
-            <div id="staging-area" class="staging-box" style="display:none;">
-                <h4 style="margin-top: 0; margin-bottom: 10px;">📋 待绑定列表 / Pending List (<span id="staging-count">0</span>)</h4>
-                <div id="staging-list"></div>
-                
-                <button id="btn-batch-bind" onclick="submitBatchBind()" class="btn-primary" style="margin-top: 10px; margin-bottom:0;">
-                    🚀 一键确认绑定以上所有小号 / Confirm All Bindings
-                </button>
-            </div>
-
-            <p id="bind-msg"></p>
         </div>
 
-        <!-- 面板 2：关四野战部队、4选1状态与可参战小时数 -->
-        <div id="panel-pass4" class="action-panel">
-            <h4 style="margin-top: 0;">⚔️ 本次关四出战登记 <span class="en-title" style="display:inline;">Pass 4 Registration</span></h4>
-
-            <div id="p4-current-status" class="p4-status-note" style="display:none;"></div>
-
-            <label for="p4-marches" style="font-weight:bold; font-size:14px;">
-                野战部队数量 / Field Marches (1 - 7):
-            </label>
-            <select id="p4-marches">
-                <option value="1">1 队 / 1 March</option>
-                <option value="2">2 队 / 2 Marches</option>
-                <option value="3">3 队 / 3 Marches</option>
-                <option value="4">4 队 / 4 Marches</option>
-                <option value="5" selected>5 队 / 5 Marches</option>
-                <option value="6">6 队 / 6 Marches</option>
-                <option value="7">7 队 / 7 Marches</option>
+        <!-- 关四参战登记（4 小时时段多选） -->
+        <div class="card">
+            <h3 style="margin:0 0 8px 0;">⚔️ 关四参战登记 / Pass 4 Registration</h3>
+            <label>参加状态 / Attendance Status:</label>
+            <select id="p4-status" onchange="toggleSlotsVisibility()">
+                <option value="self">✅ 仅本人 / Self</option>
+                <option value="pilot">🤝 仅代打 / Pilot</option>
+                <option value="both">🔄 本人+代打 / Both</option>
+                <option value="absent">❌ 无法参加 / Cannot Attend</option>
             </select>
 
-            <label style="font-weight:bold; font-size:14px; display:block; margin-top:10px;">
-                本次关四参加状态 / Attendance Status:
-            </label>
-            <div class="radio-group">
-                <label class="radio-option">
-                    <input type="radio" name="p4-status" value="self" checked>
-                    <span>✅ 仅本人参加 / Self Only</span>
-                </label>
-                <label class="radio-option">
-                    <input type="radio" name="p4-status" value="pilot">
-                    <span>🤝 仅代打参加 / Pilot Only</span>
-                </label>
-                <label class="radio-option">
-                    <input type="radio" name="p4-status" value="both">
-                    <span>🔄 本人 + 代打轮流 / Self + Pilot</span>
-                </label>
-                <label class="radio-option">
-                    <input type="radio" name="p4-status" value="absent">
-                    <span>❌ 无法参加 / Cannot Attend</span>
-                </label>
+            <label>野战部队数量 (1-7) / Number of Marches:</label>
+            <select id="p4-marches">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5" selected>5</option><option value="6">6</option><option value="7">7</option>
+            </select>
+
+            <div id="slots-section">
+                <label>关四开启后预计可参战时段（可多选，每格 4 小时） / Est. Available Slots After Pass 4 Opens (4h each):</label>
+                <div id="p4-slots-grid" class="slots-grid"></div>
+                <div style="font-size:12px; color:#64748b; margin-top:6px;">
+                    已选累计时长 / Total selected: <strong id="p4-slots-total" style="color:#0284c7;">0</strong> 小时 (Hours)
+                </div>
             </div>
 
-            <label for="p4-hours" style="font-weight:bold; font-size:14px; display:block; margin-top:6px;">
-                关四开启后预计参战时长（小时） / Estimated Fighting Duration After Pass 4 Opens (Hours):
-            </label>
-            <input type="number" id="p4-hours" min="0" step="0.5" placeholder="例如：4、12、24、48（无法参加可填 0）" value="12">
-
-            <button id="btn-save-p4" onclick="savePass4Stats()" class="btn-success">
-                💾 提交关四信息 / Save Pass 4 Info
-            </button>
-            <p id="p4-msg"></p>
+            <button class="btn btn-green" style="width:100%; margin-top:14px;" onclick="savePass4()">💾 保存关四登记 / Save Pass 4 Info</button>
+            <div id="p4-msg" class="msg"></div>
         </div>
 
-        <button onclick="closeInfo()" class="btn-danger" style="margin-top: 15px;">退出 / Exit</button>
+        <!-- 农场号管理 -->
+        <div class="card">
+            <h3 style="margin:0 0 8px 0;">🚜 名下农场号 / Bound Farms (<span id="farm-count">0</span>)</h3>
+            <table>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>操作</th></tr></thead>
+                <tbody id="farms-body"><tr><td colspan="6">暂无绑定农场</td></tr></tbody>
+            </table>
+
+            <label style="margin-top:14px;">批量绑定农场 ID（逗号或换行分隔） / Bind Farm IDs:</label>
+            <textarea id="farm-ids-input" rows="2" placeholder="例如: 12345678, 87654321"></textarea>
+            <button class="btn" style="width:100%; margin-top:8px;" onclick="bindFarms()">➕ 绑定农场 / Bind Farms</button>
+            <div id="bind-msg" class="msg"></div>
+        </div>
     </div>
 
-    <div class="contact-footer">
-        💬 如有任何问题，请在游戏内私信联系 <strong style="color: #0f172a;">PIKA 兽</strong><br>
-        <span style="font-size: 12px; color: #94a3b8;">For any issues or questions, please DM <strong style="color: #475569;">PIKA 兽</strong> in-game</span>
+    <div class="footer">
+        如有问题请在游戏内私信联系 <strong>PIKA 兽</strong> / DM <strong>PIKA 兽</strong> in-game
     </div>
+</div>
 
-    <script>
-        (function() {
-            const origFetch = window.fetch;
-            let pendingCount = 0;
-            let wakeTimer = null;
+<script>
+const P4_SLOTS = [];
+for (let h = 0; h < 48; h += 4) P4_SLOTS.push(`${h}-${h+4}`);
 
-            window.fetch = function(...args) {
-                const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
-                if (!url.includes('/api/')) {
-                    return origFetch.apply(this, args);
-                }
+let currentGovId = null;
+let selectedP4Slots = new Set();
 
-                pendingCount++;
-                if (!wakeTimer) {
-                    wakeTimer = setTimeout(() => {
-                        if (pendingCount > 0) {
-                            document.getElementById('wake-banner').style.display = 'block';
-                        }
-                    }, 2500);
-                }
+function loadStatus() {
+    fetch('/api/status').then(r => r.json()).then(d => {
+        document.getElementById('status-line').innerText = d.is_today
+            ? `✅ 今日数据已更新 (${d.last_updated})`
+            : `📅 最近数据更新: ${d.last_updated}`;
+    }).catch(() => {});
+}
 
-                return origFetch.apply(this, args).finally(() => {
-                    pendingCount--;
-                    if (pendingCount <= 0) {
-                        pendingCount = 0;
-                        clearTimeout(wakeTimer);
-                        wakeTimer = null;
-                        document.getElementById('wake-banner').style.display = 'none';
-                    }
-                });
-            };
-        })();
+function renderP4SlotsGrid() {
+    const grid = document.getElementById('p4-slots-grid');
+    grid.innerHTML = P4_SLOTS.map(s => {
+        const active = selectedP4Slots.has(s);
+        return `<button type="button" class="slot-btn ${active ? 'active' : ''}" onclick="toggleP4Slot('${s}')">${s}h</button>`;
+    }).join('');
+    document.getElementById('p4-slots-total').innerText = selectedP4Slots.size * 4;
+}
 
-        function loadUpdateStatus() {
-            fetch('/api/status')
-                .then(res => res.json())
-                .then(data => {
-                    const bar = document.getElementById('player-update-bar');
-                    if (data.is_today) {
-                        bar.classList.add('today');
-                        bar.innerHTML = `✅ 今日数据已更新 / Data Updated Today (${data.last_updated})`;
-                    } else {
-                        bar.classList.remove('today');
-                        bar.innerHTML = `📅 数据更新于 / Data Last Updated: ${data.last_updated}`;
-                    }
-                })
-                .catch(() => {
-                    document.getElementById('player-update-bar').innerText = '📅 数据版本状态暂不可用';
-                });
+function toggleP4Slot(slot) {
+    if (selectedP4Slots.has(slot)) selectedP4Slots.delete(slot);
+    else selectedP4Slots.add(slot);
+    renderP4SlotsGrid();
+}
+
+function toggleSlotsVisibility() {
+    const absent = document.getElementById('p4-status').value === 'absent';
+    document.getElementById('slots-section').style.display = absent ? 'none' : 'block';
+}
+
+function searchAccount(overrideId) {
+    const id = overrideId || document.getElementById('search-id').value.trim();
+    const msg = document.getElementById('search-msg');
+    msg.innerText = '';
+    if (!id) { msg.style.color = '#dc2626'; msg.innerText = '请输入有效的 Governor ID'; return; }
+
+    fetch(`/api/search/${id}`).then(r => r.json()).then(data => {
+        if (data.status === 'redirect') {
+            document.getElementById('search-id').value = data.main_id;
+            msg.style.color = '#0284c7';
+            msg.innerText = data.msg;
+            searchAccount(data.main_id);
+            return;
+        }
+        if (data.status !== 'success') {
+            document.getElementById('result-area').style.display = 'none';
+            msg.style.color = '#dc2626';
+            msg.innerText = data.msg;
+            return;
         }
 
-        function switchActionPanel(panel) {
-            document.getElementById('sw-btn-bind').classList.toggle('active', panel === 'bind');
-            document.getElementById('sw-btn-pass4').classList.toggle('active', panel === 'pass4');
-            document.getElementById('panel-bind').classList.toggle('active', panel === 'bind');
-            document.getElementById('panel-pass4').classList.toggle('active', panel === 'pass4');
-        }
+        const g = data.gov;
+        currentGovId = g.id;
+        document.getElementById('gov-id').innerText = g.id;
+        document.getElementById('gov-name').innerText = g.name;
+        document.getElementById('gov-ch').innerText = g.ch || 'N/A';
+        document.getElementById('gov-power').innerText = Number(g.power || 0).toLocaleString();
+        document.getElementById('gov-kp').innerText = Number(g.kp || 0).toLocaleString();
+        document.getElementById('total-power').innerText = Number(data.total_power || 0).toLocaleString();
+        document.getElementById('farm-count').innerText = data.farm_count || 0;
 
-        let currentMainId = null;
-        let currentPreviewFarm = null;
-        let stagingFarms = [];
-
-        const p4StatusMap = {
-            'self': '✅ 仅本人参加',
-            'pilot': '🤝 仅代打参加',
-            'both': '🔄 本人+代打轮流',
-            'absent': '❌ 无法参加'
-        };
-
-        function renderPass4Form(p4) {
-            const noteEl = document.getElementById('p4-current-status');
-            const msgEl = document.getElementById('p4-msg');
-            msgEl.innerText = '';
-
-            if (p4) {
-                document.getElementById('p4-marches').value = String(p4.marches || 1);
-                document.getElementById('p4-hours').value = (p4.hours !== undefined && p4.hours !== null) ? p4.hours : 0;
-                const radio = document.querySelector(`input[name="p4-status"][value="${p4.status}"]`);
-                if (radio) radio.checked = true;
-
-                noteEl.style.display = 'block';
-                noteEl.innerHTML = `已登记记录：<strong>${p4.marches} 队</strong> | <strong>${p4.hours || 0} 小时</strong> | 状态：<strong>${p4StatusMap[p4.status] || p4.status}</strong><br><span style="color:#666;">上次更新：${p4.updated_at || '-'}</span>`;
-            } else {
-                document.getElementById('p4-marches').value = '5';
-                document.getElementById('p4-hours').value = '12';
-                const defaultRadio = document.querySelector('input[name="p4-status"][value="self"]');
-                if (defaultRadio) defaultRadio.checked = true;
-                noteEl.style.display = 'none';
+        // 填充关四信息
+        selectedP4Slots = new Set();
+        if (data.pass4) {
+            document.getElementById('p4-status').value = data.pass4.status || 'self';
+            document.getElementById('p4-marches').value = data.pass4.marches || 5;
+            if (data.pass4.slots) {
+                data.pass4.slots.split(',').map(s => s.trim()).filter(Boolean).forEach(s => selectedP4Slots.add(s));
             }
+        } else {
+            document.getElementById('p4-status').value = 'self';
+            document.getElementById('p4-marches').value = 5;
         }
+        toggleSlotsVisibility();
+        renderP4SlotsGrid();
+        document.getElementById('p4-msg').innerText = '';
 
-        function savePass4Stats() {
-            if (!currentMainId) return;
-            const marches = document.getElementById('p4-marches').value;
-            const hours = document.getElementById('p4-hours').value || 0;
-            const statusRadio = document.querySelector('input[name="p4-status"]:checked');
-            const status = statusRadio ? statusRadio.value : 'self';
-            const btn = document.getElementById('btn-save-p4');
-            const msgEl = document.getElementById('p4-msg');
-
-            btn.disabled = true;
-            btn.innerText = '保存中... / Saving...';
-
-            fetch('/api/pass4/save', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    gov_id: currentMainId,
-                    marches: Number(marches),
-                    status: status,
-                    hours: Number(hours)
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                msgEl.innerText = data.msg;
-                msgEl.className = data.status === 'success' ? 'success' : 'error';
-                if (data.status === 'success') {
-                    const noteEl = document.getElementById('p4-current-status');
-                    noteEl.style.display = 'block';
-                    noteEl.innerHTML = `已登记记录：<strong>${marches} 队</strong> | <strong>${hours} 小时</strong> | 状态：<strong>${p4StatusMap[status] || status}</strong><br><span style="color:#666;">刚刚更新</span>`;
-                }
-            })
-            .catch(() => {
-                msgEl.className = 'error';
-                msgEl.innerText = '保存失败，请检查网络重试 / Save failed.';
-            })
-            .finally(() => {
-                btn.disabled = false;
-                btn.innerText = '💾 提交关四信息 / Save Pass 4 Info';
-            });
-        }
-
-        function searchGov(forceId = null) {
-            const govId = forceId || document.getElementById('search-id').value.trim();
-            if (!govId) return;
-
-            const searchBtn = document.getElementById('btn-search');
-            const msgEl = document.getElementById('search-msg');
-            searchBtn.disabled = true;
-            searchBtn.innerText = '查询中... / Searching...';
-
-            fetch(`/api/search/${govId}`)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.status === 'error') {
-                        msgEl.className = 'error';
-                        msgEl.innerText = data.msg;
-                        document.getElementById('gov-info').style.display = 'none';
-                    } else if (data.status === 'redirect') {
-                        msgEl.className = 'error';
-                        msgEl.innerText = data.msg;
-                        searchGov(data.main_id);
-                    } else {
-                        msgEl.innerText = '';
-                        currentMainId = data.gov.id;
-                        document.getElementById('g-name').innerText = data.gov.name;
-                        document.getElementById('g-id').innerText = data.gov.id;
-                        document.getElementById('g-ch').innerText = 'CH ' + (data.gov.ch || 'N/A');
-                        document.getElementById('g-power').innerText = data.gov.power.toLocaleString();
-                        document.getElementById('g-kp').innerText = data.gov.kp.toLocaleString();
-                        document.getElementById('g-count').innerText = data.farm_count;
-
-                        const totalWrapper = document.getElementById('total-power-wrapper');
-                        if (data.farm_count > 0 && data.total_power) {
-                            totalWrapper.style.display = 'block';
-                            document.getElementById('g-total-power').innerText = Number(data.total_power).toLocaleString();
-                        } else {
-                            totalWrapper.style.display = 'none';
-                        }
-
-                        const warningBanner = document.getElementById('kp-warning-banner');
-                        if (data.kp_warnings && data.kp_warnings.length > 0) {
-                            warningBanner.style.display = 'block';
-                        } else {
-                            warningBanner.style.display = 'none';
-                        }
-
-                        const farmsDiv = document.getElementById('farms');
-                        farmsDiv.innerHTML = '';
-                        if (data.farm_count === 0) {
-                            farmsDiv.innerHTML = '<p style="color:#888;">暂无绑定农场 / No farms bound yet</p>';
-                        } else {
-                            data.farms.forEach(f => {
-                                const alertText = f.kp_warning ? `<span class="kp-alert"> (⚠️ 农场KP高 / High KP: ${f.kp.toLocaleString()})</span>` : '';
-                                farmsDiv.innerHTML += `
-                                    <div class="farm-item">
-                                        <button onclick="unbindFarm(${f.id})" class="btn-sm-danger">解绑 / Unbind</button>
-                                        <strong>${f.name}</strong> <span class="ch-badge">CH ${f.ch || 'N/A'}</span> (ID: ${f.id})<br>
-                                        <small>战力/Power: ${f.power.toLocaleString()} | KP: ${f.kp.toLocaleString()}${alertText}</small>
-                                    </div>
-                                `;
-                            });
-                        }
-
-                        resetBindArea();
-                        renderPass4Form(data.pass4);
-                        document.getElementById('gov-info').style.display = 'block';
-                    }
-                })
-                .catch(() => {
-                    msgEl.className = 'error';
-                    msgEl.innerText = '网络请求异常，请重试 / Network error, please try again.';
-                })
-                .finally(() => {
-                    searchBtn.disabled = false;
-                    searchBtn.innerText = '搜 索 / Search';
-                });
-        }
-
-        function verifyFarm() {
-            const farmId = document.getElementById('farm-id-input').value.trim();
-            const bindMsg = document.getElementById('bind-msg');
-            const verifyBtn = document.getElementById('btn-verify');
-            bindMsg.innerText = '';
-
-            if (!farmId) {
-                bindMsg.className = 'error';
-                bindMsg.innerText = '请先输入农场 ID！ / Please enter Farm ID!';
-                return;
-            }
-
-            if (farmId == currentMainId) {
-                bindMsg.className = 'error';
-                bindMsg.innerText = '不能绑定自己！ / Cannot bind yourself!';
-                return;
-            }
-
-            if (stagingFarms.some(f => f.id == farmId)) {
-                bindMsg.className = 'error';
-                bindMsg.innerText = '该农场已经在待绑定列表里了！ / Already in staging list!';
-                return;
-            }
-
-            verifyBtn.disabled = true;
-            verifyBtn.innerText = '验证中...';
-
-            fetch(`/api/search/${farmId}`)
-                .then(res => res.json())
-                .then(data => {
-                    if (data.status === 'error') {
-                        bindMsg.className = 'error';
-                        bindMsg.innerText = data.msg;
-                        document.getElementById('farm-preview-card').style.display = 'none';
-                    } else if (data.status === 'redirect') {
-                        bindMsg.className = 'error';
-                        bindMsg.innerText = '警告：该账号已经被绑定为农场，无法重复绑定！';
-                        document.getElementById('farm-preview-card').style.display = 'none';
-                    } else {
-                        currentPreviewFarm = data.gov;
-                        document.getElementById('pv-name').innerText = currentPreviewFarm.name;
-                        document.getElementById('pv-ch').innerText = 'CH ' + (currentPreviewFarm.ch || 'N/A');
-                        document.getElementById('pv-power').innerText = Number(currentPreviewFarm.power).toLocaleString();
-                        document.getElementById('pv-kp').innerText = Number(currentPreviewFarm.kp).toLocaleString();
-                        document.getElementById('farm-preview-card').style.display = 'block';
-                    }
-                })
-                .finally(() => {
-                    verifyBtn.disabled = false;
-                    verifyBtn.innerText = '验证账号 / Verify';
-                });
-        }
-
-        function confirmAddToStaging() {
-            if (!currentPreviewFarm) return;
-            stagingFarms.push(currentPreviewFarm);
-            currentPreviewFarm = null;
-            document.getElementById('farm-preview-card').style.display = 'none';
-            document.getElementById('farm-id-input').value = '';
-            document.getElementById('bind-msg').innerText = '';
-            renderStagingList();
-        }
-
-        function renderStagingList() {
-            const listEl = document.getElementById('staging-list');
-            const stagingArea = document.getElementById('staging-area');
-            if (stagingFarms.length === 0) {
-                stagingArea.style.display = 'none';
-                return;
-            }
-            stagingArea.style.display = 'block';
-            document.getElementById('staging-count').innerText = stagingFarms.length;
-            listEl.innerHTML = stagingFarms.map((f, index) => `
-                <div class="staging-item">
-                    <span><strong>${f.name}</strong> <span class="ch-badge">CH ${f.ch || 'N/A'}</span> (ID: ${f.id}) - 战力: ${Number(f.power).toLocaleString()}</span>
-                    <button onclick="removeFromStaging(${index})" style="color:#dc3545; background:none; border:none; cursor:pointer; font-weight:bold; width:auto; margin:0; padding:0;">❌ 移除</button>
-                </div>
+        // 填充农场表格
+        const tbody = document.getElementById('farms-body');
+        if (!data.farms || data.farms.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6">暂无绑定农场 / No bound farms</td></tr>';
+        } else {
+            tbody.innerHTML = data.farms.map(f => `
+                <tr>
+                    <td>${f.id}</td>
+                    <td><strong>${f.name}</strong></td>
+                    <td>CH ${f.ch || 'N/A'}</td>
+                    <td>${Number(f.power || 0).toLocaleString()}</td>
+                    <td>${Number(f.kp || 0).toLocaleString()}</td>
+                    <td><button class="btn btn-red" onclick="unbindFarm(${f.id})">解绑</button></td>
+                </tr>
             `).join('');
         }
 
-        function removeFromStaging(index) {
-            stagingFarms.splice(index, 1);
-            renderStagingList();
+        document.getElementById('result-area').style.display = 'block';
+    });
+}
+
+function savePass4() {
+    if (!currentGovId) return;
+    const msg = document.getElementById('p4-msg');
+    const payload = {
+        gov_id: currentGovId,
+        status: document.getElementById('p4-status').value,
+        marches: Number(document.getElementById('p4-marches').value),
+        slots: Array.from(selectedP4Slots)
+    };
+    fetch('/api/pass4/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    }).then(r => r.json()).then(data => {
+        msg.style.color = data.status === 'success' ? '#16a34a' : '#dc2626';
+        msg.innerText = data.msg;
+    });
+}
+
+function bindFarms() {
+    if (!currentGovId) return;
+    const raw = document.getElementById('farm-ids-input').value;
+    const farm_ids = raw.split(/[\s,，]+/).map(s => s.trim()).filter(Boolean);
+    const msg = document.getElementById('bind-msg');
+    fetch('/api/bind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ main_id: currentGovId, farm_ids })
+    }).then(r => r.json()).then(data => {
+        msg.style.color = data.status === 'success' ? '#16a34a' : '#dc2626';
+        msg.innerHTML = data.msg;
+        if (data.status === 'success' || data.status === 'warning') {
+            document.getElementById('farm-ids-input').value = '';
+            searchAccount(currentGovId);
         }
+    });
+}
 
-        function submitBatchBind() {
-            if (stagingFarms.length === 0) return;
-            const farmIds = stagingFarms.map(f => f.id);
-            const bindBtn = document.getElementById('btn-batch-bind');
-            bindBtn.disabled = true;
-            bindBtn.innerText = '绑定中... / Binding...';
+function unbindFarm(farmId) {
+    if (!confirm(`确定解绑农场 ID ${farmId} 吗？`)) return;
+    fetch('/api/unbind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ farm_id: farmId })
+    }).then(r => r.json()).then(() => searchAccount(currentGovId));
+}
 
-            fetch('/api/bind', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ main_id: currentMainId, farm_ids: farmIds })
-            })
-            .then(res => res.json())
-            .then(data => {
-                const bindMsg = document.getElementById('bind-msg');
-                bindMsg.innerHTML = data.msg;
-                bindMsg.className = data.status === 'error' ? 'error' : 'success';
-                if (data.status === 'success' || data.status === 'warning') {
-                    stagingFarms = [];
-                    renderStagingList();
-                    searchGov(currentMainId);
-                }
-            })
-            .finally(() => {
-                bindBtn.disabled = false;
-                bindBtn.innerText = '🚀 一键确认绑定以上所有小号 / Confirm All Bindings';
-            });
-        }
-
-        function unbindFarm(farmId) {
-            if (!confirm('确定要解绑该农场吗？ / Are you sure you want to unbind this farm?')) return;
-            fetch('/api/unbind', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ farm_id: farmId })
-            })
-                .then(res => res.json())
-                .then(data => {
-                    alert(data.msg);
-                    if (data.status === 'success') {
-                        searchGov(currentMainId);
-                    }
-                });
-        }
-
-        function resetBindArea() {
-            stagingFarms = [];
-            currentPreviewFarm = null;
-            document.getElementById('farm-id-input').value = '';
-            document.getElementById('farm-preview-card').style.display = 'none';
-            document.getElementById('bind-msg').innerText = '';
-            renderStagingList();
-        }
-
-        function closeInfo() {
-            document.getElementById('gov-info').style.display = 'none';
-            document.getElementById('search-id').value = '';
-            document.getElementById('search-msg').innerText = '';
-            resetBindArea();
-            currentMainId = null;
-        }
-
-        window.onload = loadUpdateStatus;
-    </script>
+window.onload = function() {
+    loadStatus();
+    renderP4SlotsGrid();
+};
+</script>
 </body>
-
 </html>
