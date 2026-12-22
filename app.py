@@ -2,13 +2,13 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.4 (4-Hour Time Slots for Pass 4, Recycle Bin, Audit Logs, Auth)
+Version     : 2.5 (Removed Pass 4 Time/Slots, Added Rally Leads Management)
 Author      : ROK Kingdom Management Team
-Created     : 2026-10-21
 Updated     : 2026-12-22
 Description : Flask core server application providing REST APIs for player 
               searches, farm batch bindings/unbindings, lossless CSV upload, 
-              soft delete/restore, audit logging, 4h Pass 4 slots, and auth.
+              soft delete/restore, audit logging, Pass 4 registration (no hours),
+              and Rally Leads (车头) management.
 =============================================================================
 """
 
@@ -54,7 +54,7 @@ def release_db(conn, is_pg):
         conn.close()
 
 def ensure_tables(cursor, is_pg):
-    """确保 SQLite 本地环境下也存在所需表结构"""
+    """确保 SQLite/PostgreSQL 环境下存在所需表结构"""
     if not is_pg:
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS pass4_stats (
@@ -62,7 +62,14 @@ def ensure_tables(cursor, is_pg):
                 marches INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL DEFAULT 'self',
                 hours REAL DEFAULT 0,
-                slots TEXT DEFAULT '',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS rally_leads (
+                gov_id INTEGER PRIMARY KEY,
+                troop_types TEXT NOT NULL DEFAULT '',
+                notes TEXT DEFAULT '',
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -74,6 +81,15 @@ def ensure_tables(cursor, is_pg):
                 detail TEXT NOT NULL,
                 actor TEXT DEFAULT 'admin',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+    else:
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS rally_leads (
+                gov_id BIGINT PRIMARY KEY,
+                troop_types TEXT NOT NULL DEFAULT '',
+                notes TEXT DEFAULT '',
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             )
         ''')
 
@@ -185,18 +201,16 @@ def search_gov(gov_id):
 
         gov = dict(gov_row)
 
-        # 3. 查询关四登记（含 slots 时段）
+        # 3. 查询关四登记
         pass4_info = None
         try:
             cursor.execute(
-                f'SELECT marches, status, COALESCE(hours, 0) AS hours, COALESCE(slots, \'\') AS slots, updated_at FROM pass4_stats WHERE gov_id = {p}',
+                f'SELECT marches, status, updated_at FROM pass4_stats WHERE gov_id = {p}',
                 (gov_id,)
             )
             p4_row = cursor.fetchone()
             if p4_row:
                 p4_dict = dict(p4_row)
-                p4_dict['hours'] = float(p4_dict.get('hours') or 0)
-                p4_dict['slots'] = p4_dict.get('slots') or ''
                 p4_dict['updated_at'] = format_dt(p4_dict.get('updated_at'))
                 pass4_info = p4_dict
         except Exception:
@@ -245,7 +259,6 @@ def save_pass4():
     gov_id = data.get('gov_id')
     marches = data.get('marches')
     status = data.get('status')
-    slots_raw = data.get('slots', [])
 
     if not gov_id:
         return jsonify({'status': 'error', 'msg': '缺少玩家 ID / Missing Governor ID'})
@@ -255,23 +268,9 @@ def save_pass4():
     try:
         marches_int = int(marches)
         if marches_int < 1 or marches_int > 7:
-            return jsonify({'status': 'error', 'msg': '野战部队数量必须在 1 到 7 之间'})
+            return jsonify({'status': 'error', 'msg': '野战部队数量必须在 1 到 7 之间 / Marches must be between 1 and 7'})
     except (ValueError, TypeError):
-        return jsonify({'status': 'error', 'msg': '请输入有效的部队数量 (1-7)'})
-
-    # 处理 4 小时时段格子（0-4, 4-8, ..., 44-48）
-    valid_slots = [f"{h}-{h+4}" for h in range(0, 48, 4)]
-    if status == 'absent':
-        selected_slots = []
-    else:
-        if isinstance(slots_raw, str):
-            slots_list = [s.strip() for s in slots_raw.split(',') if s.strip()]
-        else:
-            slots_list = [str(s).strip() for s in (slots_raw or [])]
-        selected_slots = [s for s in slots_list if s in valid_slots]
-
-    slots_str = ','.join(selected_slots)
-    hours_val = float(len(selected_slots) * 4)
+        return jsonify({'status': 'error', 'msg': '请输入有效的部队数量 (1-7) / Invalid marches count'})
 
     conn, is_pg = get_db()
     try:
@@ -279,28 +278,24 @@ def save_pass4():
         ensure_tables(cursor, is_pg)
         if is_pg:
             cursor.execute('''
-                INSERT INTO pass4_stats (gov_id, marches, status, hours, slots, updated_at)
-                VALUES (%s, %s, %s, %s, %s, NOW())
+                INSERT INTO pass4_stats (gov_id, marches, status, updated_at)
+                VALUES (%s, %s, %s, NOW())
                 ON CONFLICT (gov_id) DO UPDATE
                 SET marches = EXCLUDED.marches,
                     status = EXCLUDED.status,
-                    hours = EXCLUDED.hours,
-                    slots = EXCLUDED.slots,
                     updated_at = NOW()
-            ''', (int(gov_id), marches_int, status, hours_val, slots_str))
+            ''', (int(gov_id), marches_int, status))
         else:
             cursor.execute('''
-                INSERT INTO pass4_stats (gov_id, marches, status, hours, slots, updated_at)
-                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO pass4_stats (gov_id, marches, status, updated_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
                 ON CONFLICT(gov_id) DO UPDATE SET
                     marches = excluded.marches,
                     status = excluded.status,
-                    hours = excluded.hours,
-                    slots = excluded.slots,
                     updated_at = CURRENT_TIMESTAMP
-            ''', (int(gov_id), marches_int, status, hours_val, slots_str))
+            ''', (int(gov_id), marches_int, status))
 
-        log_action(cursor, is_pg, '关四登记', int(gov_id), f'部队:{marches_int}队, 状态:{status}, 时段:{slots_str or "无"} ({hours_val}h)', actor='player')
+        log_action(cursor, is_pg, '关四登记', int(gov_id), f'部队:{marches_int}队, 状态:{status}', actor='player')
         conn.commit()
         cursor.close()
         return jsonify({'status': 'success', 'msg': '✅ 关四信息已保存！ / Pass 4 info saved!'})
@@ -318,7 +313,7 @@ def bind_farm():
     if not farm_ids and data.get('farm_id'):
         farm_ids = [data.get('farm_id')]
     if not farm_ids:
-        return jsonify({'status': 'error', 'msg': 'No farm IDs provided! / 未提供任何待绑定的小号 ID！'})
+        return jsonify({'status': 'error', 'msg': '未提供任何待绑定的小号 ID！ / No farm IDs provided!'})
 
     conn, is_pg = get_db()
     try:
@@ -332,26 +327,26 @@ def bind_farm():
             try:
                 farm_id = int(farm_id)
             except ValueError:
-                errors.append(f'ID {farm_id}: ID 格式不正确！')
+                errors.append(f'ID {farm_id}: 格式不正确 / Invalid ID format')
                 continue
 
             if int(main_id) == farm_id:
-                errors.append(f'ID {farm_id}: 不能绑定自己！')
+                errors.append(f'ID {farm_id}: 不能绑定自己 / Cannot bind self')
                 continue
 
             cursor.execute(f'SELECT "Governor Name" FROM governors WHERE "Governor ID" = {p} AND COALESCE(is_deleted, FALSE) = FALSE', (farm_id,))
             if not cursor.fetchone():
-                errors.append(f'ID {farm_id}: 账号不存在！')
+                errors.append(f'ID {farm_id}: 账号不存在 / Account not found')
                 continue
 
             cursor.execute(f'SELECT 1 FROM bindings WHERE farm_id = {p}', (farm_id,))
             if cursor.fetchone():
-                errors.append(f'ID {farm_id}: 已被其他账号绑定！')
+                errors.append(f'ID {farm_id}: 已被其他账号绑定 / Already bound')
                 continue
 
             cursor.execute(f'SELECT 1 FROM bindings WHERE main_id = {p}', (farm_id,))
             if cursor.fetchone():
-                errors.append(f'ID {farm_id}: 该账号已是主账号且绑定了农场！')
+                errors.append(f'ID {farm_id}: 该账号已是主账号且绑定了农场 / Already a main account')
                 continue
 
             cursor.execute(f'INSERT INTO bindings (main_id, farm_id, bind_date) VALUES ({p}, {p}, CURRENT_TIMESTAMP)', (main_id, farm_id))
@@ -365,10 +360,10 @@ def bind_farm():
         if errors and not bound_success:
             return jsonify({'status': 'error', 'msg': '<br>'.join(errors)})
         elif errors and bound_success:
-            return jsonify({'status': 'warning', 'msg': '部分绑定成功！<br>失败原因：<br>' + '<br>'.join(errors)})
-        return jsonify({'status': 'success', 'msg': f'成功绑定 {len(bound_success)} 个农场账号！ / Successfully bound!'})
+            return jsonify({'status': 'warning', 'msg': '部分绑定成功 / Partial success!<br>' + '<br>'.join(errors)})
+        return jsonify({'status': 'success', 'msg': f'成功绑定 {len(bound_success)} 个农场账号！ / Successfully bound {len(bound_success)} farm(s)!'})
     except Exception as e:
-        return jsonify({'status': 'error', 'msg': 'Failed / 绑定失败：' + str(e)})
+        return jsonify({'status': 'error', 'msg': '绑定失败 / Failed: ' + str(e)})
     finally:
         release_db(conn, is_pg)
 
@@ -386,9 +381,9 @@ def unbind_farm():
         log_action(cursor, is_pg, '解绑农场', int(farm_id) if farm_id else None, f'解绑农场 ID: {farm_id}', actor=actor)
         conn.commit()
         cursor.close()
-        return jsonify({'status': 'success', 'msg': 'Unbound successfully! / 解绑成功！'})
+        return jsonify({'status': 'success', 'msg': '解绑成功！ / Unbound successfully!'})
     except Exception as e:
-        return jsonify({'status': 'error', 'msg': 'Failed / 解绑失败：' + str(e)})
+        return jsonify({'status': 'error', 'msg': '解绑失败 / Failed: ' + str(e)})
     finally:
         release_db(conn, is_pg)
 
@@ -423,8 +418,6 @@ def admin_pass4():
                    COALESCE(g."Total KP", 0) AS kp,
                    p.marches,
                    p.status,
-                   COALESCE(p.hours, 0) AS hours,
-                   COALESCE(p.slots, '') AS slots,
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
@@ -438,8 +431,6 @@ def admin_pass4():
                    COALESCE(g."Total KP", 0) AS kp,
                    p.marches,
                    p.status,
-                   COALESCE(p.hours, 0) AS hours,
-                   COALESCE(p.slots, '') AS slots,
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
@@ -454,8 +445,6 @@ def admin_pass4():
 
         for r in rows:
             d = dict(r)
-            d['hours'] = float(d.get('hours') or 0)
-            d['slots'] = d.get('slots') or ''
             d['updated_at'] = format_dt(d.get('updated_at'))
 
             st = d.get('status')
@@ -485,6 +474,134 @@ def admin_pass4():
                 'count_absent': count_absent
             }
         })
+    finally:
+        release_db(conn, is_pg)
+
+# ---------------------------------------------------------------------------
+# 车头管理 API（多选兵种：archer, cavalry, leadership, infantry）
+# ---------------------------------------------------------------------------
+@app.route('/api/admin/rally_leads', methods=['GET'])
+@require_admin
+def get_rally_leads():
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        ensure_tables(cursor, is_pg)
+        cursor.execute('''
+            SELECT r.gov_id AS id,
+                   COALESCE(g."Governor Name", '未知玩家') AS name,
+                   COALESCE(g."CH", 0) AS ch,
+                   COALESCE(g."Power", 0) AS power,
+                   COALESCE(g."Total KP", 0) AS kp,
+                   r.troop_types,
+                   r.notes,
+                   r.updated_at
+            FROM rally_leads r
+            LEFT JOIN governors g ON r.gov_id = g."Governor ID"
+            ORDER BY g."Power" DESC NULLS LAST, r.updated_at DESC
+        ''' if is_pg else '''
+            SELECT r.gov_id AS id,
+                   COALESCE(g."Governor Name", '未知玩家') AS name,
+                   COALESCE(g."CH", 0) AS ch,
+                   COALESCE(g."Power", 0) AS power,
+                   COALESCE(g."Total KP", 0) AS kp,
+                   r.troop_types,
+                   r.notes,
+                   r.updated_at
+            FROM rally_leads r
+            LEFT JOIN governors g ON r.gov_id = g."Governor ID"
+            ORDER BY g."Power" DESC, r.updated_at DESC
+        ''')
+        rows = cursor.fetchall() or []
+        leads = []
+        for r in rows:
+            d = dict(r)
+            d['updated_at'] = format_dt(d.get('updated_at'))
+            d['troop_types'] = d.get('troop_types') or ''
+            d['notes'] = d.get('notes') or ''
+            leads.append(d)
+        cursor.close()
+        return jsonify({'leads': leads})
+    finally:
+        release_db(conn, is_pg)
+
+@app.route('/api/admin/rally_leads/save', methods=['POST'])
+@require_admin
+def save_rally_lead():
+    data = request.json or {}
+    gov_id_raw = str(data.get('gov_id', '')).strip()
+    troop_types_raw = data.get('troop_types', [])
+    notes = str(data.get('notes', '')).strip()
+
+    if not gov_id_raw or not gov_id_raw.isdigit():
+        return jsonify({'status': 'error', 'msg': '请输入有效的数字 Governor ID！'})
+
+    valid_types = {'archer', 'cavalry', 'leadership', 'infantry'}
+    if isinstance(troop_types_raw, str):
+        selected = [t.strip() for t in troop_types_raw.split(',') if t.strip() in valid_types]
+    else:
+        selected = [str(t).strip() for t in (troop_types_raw or []) if str(t).strip() in valid_types]
+
+    if not selected:
+        return jsonify({'status': 'error', 'msg': '请至少选择一个兵种类型！'})
+
+    gov_id = int(gov_id_raw)
+    troop_str = ','.join(selected)
+
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor()
+        ensure_tables(cursor, is_pg)
+        if is_pg:
+            cursor.execute('''
+                INSERT INTO rally_leads (gov_id, troop_types, notes, updated_at)
+                VALUES (%s, %s, %s, NOW())
+                ON CONFLICT (gov_id) DO UPDATE
+                SET troop_types = EXCLUDED.troop_types,
+                    notes = EXCLUDED.notes,
+                    updated_at = NOW()
+            ''', (gov_id, troop_str, notes))
+        else:
+            cursor.execute('''
+                INSERT INTO rally_leads (gov_id, troop_types, notes, updated_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(gov_id) DO UPDATE SET
+                    troop_types = excluded.troop_types,
+                    notes = excluded.notes,
+                    updated_at = CURRENT_TIMESTAMP
+            ''', (gov_id, troop_str, notes))
+
+        log_action(cursor, is_pg, '设置车头', gov_id, f'兵种:{troop_str}, 备注:{notes or "无"}', actor='admin')
+        conn.commit()
+        cursor.close()
+        return jsonify({'status': 'success', 'msg': f'✅ 已保存车头信息 (ID: {gov_id})'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'status': 'error', 'msg': f'保存失败：{str(e)}'})
+    finally:
+        release_db(conn, is_pg)
+
+@app.route('/api/admin/rally_leads/delete', methods=['POST'])
+@require_admin
+def delete_rally_lead():
+    data = request.json or {}
+    gov_id_raw = str(data.get('gov_id', '')).strip()
+    if not gov_id_raw or not gov_id_raw.isdigit():
+        return jsonify({'status': 'error', 'msg': '无效的玩家 ID'})
+    gov_id = int(gov_id_raw)
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor()
+        ensure_tables(cursor, is_pg)
+        p = '%s' if is_pg else '?'
+        cursor.execute(f'DELETE FROM rally_leads WHERE gov_id = {p}', (gov_id,))
+        log_action(cursor, is_pg, '移除车头', gov_id, f'从车头列表移除 ID: {gov_id}', actor='admin')
+        conn.commit()
+        cursor.close()
+        return jsonify({'status': 'success', 'msg': f'✅ 已移除车头 (ID: {gov_id})'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'status': 'error', 'msg': f'操作失败：{str(e)}'})
     finally:
         release_db(conn, is_pg)
 
