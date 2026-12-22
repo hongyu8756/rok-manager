@@ -2,12 +2,11 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.1 (Pass 4 Hour Slider, 4-Option Filter, Manual Add/Edit Modal)
+Version     : 2.3 (Admin Password Auth, Recycle Bin, Audit Logs, Hour Slider)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
-Description : Administrative dashboard interface for hierarchy view, unbound 
-              high-power alerts, hidden accounts, manual governor edits, 
-              Pass 4 stats with hour-slider forecast, and fast debounced search.
+Description : Password-protected administrative dashboard with hierarchy view,
+              unbound/missing-Pass4 alerts, recycle bin restore, and audit logs.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -18,535 +17,182 @@ Description : Administrative dashboard interface for hierarchy view, unbound
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kingdom Admin Dashboard | 王国管理员后台</title>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 20px;
-            background: #f4f4f9;
-        }
-
-        .container {
-            max-width: 1100px;
-            margin: 0 auto;
-        }
-
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 20px;
-        }
-
-        .header-actions {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-
-        .update-badge {
-            background: #e2e8f0;
-            color: #334155;
-            padding: 8px 14px;
-            border-radius: 6px;
-            font-size: 14px;
-            font-weight: bold;
-            border: 1px solid #cbd5e1;
-        }
-
-        .update-badge.today {
-            background: #d4edda;
-            color: #155724;
-            border-color: #c3e6cb;
-        }
-
-        .btn-action {
-            padding: 8px 14px;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: bold;
-            color: white;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-
-        .btn-manual {
-            background: #6f42c1;
-        }
-
-        .btn-manual:hover {
-            background: #5a32a3;
-        }
-
-        .btn-upload {
-            background: #28a745;
-        }
-
-        .btn-upload:hover {
-            background: #218838;
-        }
-
-        .btn-export {
-            background: #17a2b8;
-        }
-
-        .btn-export:hover {
-            background: #138496;
-        }
-
-        .toolbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-            margin-bottom: 20px;
-        }
-
-        .nav-tabs {
-            display: flex;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-
-        .tab-btn {
-            padding: 10px 18px;
-            background: #e9ecef;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-weight: bold;
-            font-size: 14px;
-        }
-
-        .tab-btn.active {
-            background: #007bff;
-            color: white;
-        }
-
-        .search-box {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .search-input {
-            padding: 9px 14px;
-            border: 1px solid #ced4da;
-            border-radius: 4px;
-            font-size: 14px;
-            width: 240px;
-            outline: none;
-        }
-
-        .search-input:focus {
-            border-color: #007bff;
-            box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.2);
-        }
-
-        .btn-clear {
-            padding: 9px 12px;
-            background: #6c757d;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 13px;
-        }
-
-        .btn-clear:hover {
-            background: #5a6268;
-        }
-
-        .card {
-            background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 10px;
-        }
-
-        th, td {
-            padding: 10px 12px;
-            text-align: left;
-            border-bottom: 1px solid #ddd;
-        }
-
-        th {
-            background: #f8f9fa;
-            color: #333;
-        }
-
-        .main-row {
-            background: #f1f3f5;
-            font-weight: bold;
-        }
-
-        .farm-row {
-            background: #ffffff;
-        }
-
-        .farm-indent {
-            padding-left: 30px !important;
-            color: #555;
-        }
-
-        .ch-badge {
-            background: #17a2b8;
-            color: white;
-            padding: 2px 6px;
-            border-radius: 3px;
-            font-size: 0.85em;
-            font-weight: bold;
-        }
-
-        .farm-count-badge {
-            background: #fff3cd;
-            color: #856404;
-            border: 1px solid #ffeeba;
-            padding: 2px 7px;
-            border-radius: 12px;
-            font-size: 0.82em;
-            margin-left: 6px;
-            font-weight: bold;
-        }
-
-        .status-badge {
-            padding: 3px 8px;
-            border-radius: 4px;
-            font-size: 0.85em;
-            font-weight: bold;
-            display: inline-block;
-        }
-
-        .status-self {
-            background: #d4edda;
-            color: #155724;
-        }
-
-        .status-pilot {
-            background: #cce5ff;
-            color: #004085;
-        }
-
-        .status-both {
-            background: #fff3cd;
-            color: #856404;
-        }
-
-        .status-absent {
-            background: #f8d7da;
-            color: #721c24;
-        }
-
-        .row-absent {
-            background: #fdf2f2;
-            color: #666;
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 12px;
-            margin-bottom: 18px;
-        }
-
-        .stat-box {
-            background: #f8f9fa;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
-            padding: 14px;
-            text-align: center;
-        }
-
-        .stat-box.highlight {
-            background: #e7f1ff;
-            border-color: #9ec5fe;
-        }
-
-        .stat-box.danger {
-            background: #fdf2f2;
-            border-color: #f5c2c7;
-        }
-
-        .stat-num {
-            font-size: 24px;
-            font-weight: bold;
-            color: #0f172a;
-            margin-top: 4px;
-        }
-
-        .stat-label {
-            font-size: 13px;
-            color: #475569;
-        }
-
-        .slider-box {
-            background: #f0f9ff;
-            border: 1px solid #bae6fd;
-            border-radius: 8px;
-            padding: 14px 18px;
-            margin-bottom: 16px;
-        }
-
-        .filter-bar {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-            margin-bottom: 12px;
-        }
-
-        .filter-btn {
-            padding: 6px 14px;
-            border: 1px solid #ced4da;
-            background: #ffffff;
-            color: #333;
-            border-radius: 20px;
-            cursor: pointer;
-            font-size: 13px;
-            font-weight: bold;
-        }
-
-        .filter-btn.active {
-            background: #007bff;
-            color: white;
-            border-color: #007bff;
-        }
-
-        .kp-alert {
-            color: #dc3545;
-            font-weight: bold;
-        }
-
-        .btn-sm-danger {
-            background: #dc3545;
-            color: white;
-            border: none;
-            padding: 4px 8px;
-            font-size: 0.8em;
-            border-radius: 3px;
-            cursor: pointer;
-        }
-
-        .btn-sm-danger:hover {
-            background: #c82333;
-        }
-
-        .tab-content {
-            display: none;
-        }
-
-        .tab-content.active {
-            display: block;
-        }
-
-        .limit-notice {
-            text-align: center;
-            background: #fff3cd;
-            color: #856404;
-            padding: 10px;
-            font-size: 13px;
-            font-weight: bold;
-        }
-
-        .btn-show-all {
-            margin-left: 10px;
-            padding: 4px 10px;
-            background: #007bff;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 12px;
-        }
-
-        .contact-footer {
-            text-align: center;
-            color: #64748b;
-            font-size: 13px;
-            margin-top: 24px;
-            padding: 14px;
-            background: #ffffff;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-            line-height: 1.6;
-        }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f4f4f9; }
+        .container { max-width: 1120px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+        .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .update-badge { background: #e2e8f0; color: #334155; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: 1px solid #cbd5e1; }
+        .update-badge.today { background: #d4edda; color: #155724; border-color: #c3e6cb; }
+        .btn-action { padding: 8px 12px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; color: white; }
+        .btn-manual { background: #6f42c1; }
+        .btn-upload { background: #28a745; }
+        .btn-export { background: #17a2b8; }
+        .btn-logout { background: #6c757d; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+        .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tab-btn { padding: 9px 14px; background: #e9ecef; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        .tab-btn.active { background: #007bff; color: white; }
+        .search-box { display: flex; align-items: center; gap: 6px; }
+        .search-input { padding: 8px 12px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px; width: 220px; }
+        .btn-clear { padding: 8px 12px; background: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05); overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #ddd; font-size: 14px; }
+        th { background: #f8f9fa; color: #333; }
+        .main-row { background: #f1f3f5; font-weight: bold; }
+        .farm-row { background: #ffffff; }
+        .farm-indent { padding-left: 30px !important; color: #555; }
+        .ch-badge { background: #17a2b8; color: white; padding: 2px 6px; border-radius: 3px; font-size: 0.85em; font-weight: bold; }
+        .farm-count-badge { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; padding: 2px 7px; border-radius: 12px; font-size: 0.82em; margin-left: 6px; font-weight: bold; }
+        .status-badge { padding: 3px 8px; border-radius: 4px; font-size: 0.85em; font-weight: bold; display: inline-block; }
+        .status-self { background: #d4edda; color: #155724; }
+        .status-pilot { background: #cce5ff; color: #004085; }
+        .status-both { background: #fff3cd; color: #856404; }
+        .status-absent { background: #f8d7da; color: #721c24; }
+        .row-absent { background: #fdf2f2; color: #666; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+        .stat-box { background: #f8f9fa; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; text-align: center; }
+        .stat-box.highlight { background: #e7f1ff; border-color: #9ec5fe; }
+        .stat-box.danger { background: #fdf2f2; border-color: #f5c2c7; }
+        .stat-num { font-size: 24px; font-weight: bold; color: #0f172a; margin-top: 4px; }
+        .stat-label { font-size: 13px; color: #475569; }
+        .slider-box { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; }
+        .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .filter-btn { padding: 6px 14px; border: 1px solid #ced4da; background: #fff; color: #333; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; }
+        .filter-btn.active { background: #007bff; color: white; border-color: #007bff; }
+        .kp-alert { color: #dc3545; font-weight: bold; }
+        .btn-sm-danger { background: #dc3545; color: white; border: none; padding: 4px 8px; font-size: 12px; border-radius: 3px; cursor: pointer; }
+        .btn-sm-success { background: #28a745; color: white; border: none; padding: 4px 10px; font-size: 12px; border-radius: 3px; cursor: pointer; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .limit-notice { text-align: center; background: #fff3cd; color: #856404; padding: 10px; font-size: 13px; font-weight: bold; }
+        .btn-show-all { margin-left: 10px; padding: 4px 10px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .contact-footer { text-align: center; color: #64748b; font-size: 13px; margin-top: 24px; padding: 14px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; line-height: 1.6; }
+        #login-overlay { position: fixed; inset: 0; background: #f4f4f9; z-index: 20000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .login-card { background: white; padding: 28px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); width: 100%; max-width: 360px; text-align: center; }
     </style>
 </head>
 
 <body>
 
-    <div class="container">
+    <!-- 管理员密码锁遮罩 -->
+    <div id="login-overlay">
+        <div class="login-card">
+            <h2 style="margin-top:0;">🔐 管理员验证</h2>
+            <p style="color:#666; font-size:13px;">请输入后台管理密码以访问数据</p>
+            <input type="password" id="admin-pwd-input" placeholder="Admin Password" style="width:100%; padding:12px; box-sizing:border-box; border:1px solid #ccc; border-radius:6px; margin:12px 0; font-size:15px;" onkeypress="if(event.key==='Enter') doAdminLogin()">
+            <button onclick="doAdminLogin()" style="width:100%; padding:12px; background:#007bff; color:white; border:none; border-radius:6px; font-size:15px; font-weight:bold; cursor:pointer;">解锁后台 / Unlock</button>
+            <p id="login-msg" style="color:#dc3545; font-size:13px; font-weight:bold; margin-top:10px;"></p>
+        </div>
+    </div>
+
+    <div class="container" id="main-app" style="display:none;">
         <div class="header">
-            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">Kingdom Admin Dashboard</span></h2>
-            
+            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.3</span></h2>
             <div class="header-actions">
                 <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
-
-                <button class="btn-action btn-manual" onclick="openManualModal()">➕ 手动添加/编辑</button>
-                
+                <button class="btn-action btn-manual" onclick="openManualModal()">➕ 添加/编辑</button>
                 <input type="file" id="csv-file-input" accept=".csv" style="display: none;" onchange="handleCsvUpload(this)">
-                <button id="btn-upload-csv" class="btn-action btn-upload" onclick="document.getElementById('csv-file-input').click()">📤 上传最新 CSV</button>
-                
-                <button class="btn-action btn-export" onclick="exportToCsv()">📥 导出 Excel 报表</button>
+                <button id="btn-upload-csv" class="btn-action btn-upload" onclick="document.getElementById('csv-file-input').click()">📤 上传 CSV</button>
+                <button class="btn-action btn-export" onclick="exportToCsv()">📥 导出报表</button>
+                <button class="btn-action btn-logout" onclick="doAdminLogout()">退出</button>
             </div>
         </div>
 
         <div class="toolbar">
             <div class="nav-tabs">
-                <button class="tab-btn active" onclick="switchTab('hierarchy', this)">全员结构表 / Hierarchy</button>
-                <button class="tab-btn" onclick="switchTab('pass4', this)">⚔️ 关四出战统计 / Pass 4</button>
-                <button class="tab-btn" onclick="switchTab('unbound', this)">未绑定预警 (≥30M)</button>
+                <button class="tab-btn active" onclick="switchTab('hierarchy', this)">全员结构</button>
+                <button class="tab-btn" onclick="switchTab('pass4', this)">⚔️ 关四统计</button>
+                <button class="tab-btn" onclick="switchTab('unbound', this)">未绑定 (≥30M)</button>
+                <button class="tab-btn" onclick="switchTab('no-pass4', this)">⚠️ 未填关四 (≥30M)</button>
                 <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号</button>
+                <button class="tab-btn" onclick="switchTab('trash', this)">🗑️ 回收站</button>
+                <button class="tab-btn" onclick="switchTab('logs', this)">📜 操作记录</button>
             </div>
-
             <div class="search-box">
-                <input type="text" id="search-input" class="search-input" placeholder="🔍 搜索 ID 或名称 / Search ID or Name..." oninput="debouncedSearch()">
+                <input type="text" id="search-input" class="search-input" placeholder="🔍 搜索 ID 或名称..." oninput="debouncedSearch()">
                 <button class="btn-clear" onclick="clearSearch()">清空</button>
             </div>
         </div>
 
-        <!-- 1. 全员结构表 -->
         <div id="tab-hierarchy" class="tab-content active card">
-            <h3>全员结构表 (按主账号战力排序) / Hierarchy Structure <span id="hierarchy-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
+            <h3>全员结构表 <span id="hierarchy-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead>
-                    <tr>
-                        <th>编号 / #</th>
-                        <th>类型 / Type</th>
-                        <th>ID</th>
-                        <th>名称 / Name</th>
-                        <th>CH</th>
-                        <th>战力 / Power</th>
-                        <th>击杀分 / KP</th>
-                        <th>操作 / Action</th>
-                    </tr>
-                </thead>
-                <tbody id="hierarchy-body">
-                    <tr><td colspan="8">加载中... / Loading...</td></tr>
-                </tbody>
+                <thead><tr><th>#</th><th>类型</th><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>操作</th></tr></thead>
+                <tbody id="hierarchy-body"><tr><td colspan="8">加载中...</td></tr></tbody>
             </table>
         </div>
 
-        <!-- 2. 关四出战统计 -->
         <div id="tab-pass4" class="tab-content card">
-            <h3>⚔️ 本次关四出战与野战部队统计 / Pass 4 Statistics</h3>
-
+            <h3>⚔️ 本次关四出战与野战部队统计</h3>
             <div class="stats-grid">
-                <div class="stat-box highlight">
-                    <div class="stat-label">有效总野战部队数 (不含无法参加)</div>
-                    <div class="stat-num" id="p4-sum-marches">0</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-label">已登记总人数</div>
-                    <div class="stat-num" id="p4-sum-total">0</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-label">本人 / 代打 / 轮流</div>
-                    <div class="stat-num" id="p4-sum-attend">0 / 0 / 0</div>
-                </div>
-                <div class="stat-box danger">
-                    <div class="stat-label">❌ 无法参加人数</div>
-                    <div class="stat-num" id="p4-sum-absent">0</div>
-                </div>
+                <div class="stat-box highlight"><div class="stat-label">有效总野战部队数</div><div class="stat-num" id="p4-sum-marches">0</div></div>
+                <div class="stat-box"><div class="stat-label">已登记总人数</div><div class="stat-num" id="p4-sum-total">0</div></div>
+                <div class="stat-box"><div class="stat-label">本人 / 代打 / 轮流</div><div class="stat-num" id="p4-sum-attend">0 / 0 / 0</div></div>
+                <div class="stat-box danger"><div class="stat-label">❌ 无法参加</div><div class="stat-num" id="p4-sum-absent">0</div></div>
             </div>
-
-            <!-- 关四后时间轴滑块预测 -->
             <div class="slider-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                    <span style="font-weight:bold; color:#0369a1; font-size:14px;">
-                        ⏱️ 关四开战后第 <strong id="p4-slider-val" style="font-size:18px; color:#0284c7;">0</strong> 小时预计出战情况：
-                    </span>
-                    <span style="font-size:14px; color:#0f172a;">
-                        预计可战人数：<strong id="p4-slider-players" style="color:#15803d;">0</strong> 人 &nbsp;|&nbsp;
-                        预计有效部队：<strong id="p4-slider-marches" style="color:#0369a1;">0</strong> 队
-                    </span>
+                    <span style="font-weight:bold; color:#0369a1; font-size:14px;">⏱️ 关四开战后第 <strong id="p4-slider-val" style="font-size:18px; color:#0284c7;">0</strong> 小时预计出战情况：</span>
+                    <span style="font-size:14px;">可战人数：<strong id="p4-slider-players" style="color:#15803d;">0</strong> 人 | 有效部队：<strong id="p4-slider-marches" style="color:#0369a1;">0</strong> 队</span>
                 </div>
                 <input type="range" id="p4-hour-slider" min="0" max="72" step="1" value="0" style="width:100%; cursor:pointer;" oninput="updateHourSlider()">
-                <div style="display:flex; justify-content:space-between; font-size:12px; color:#64748b; margin-top:4px;">
-                    <span>0h (开战)</span>
-                    <span>12h</span>
-                    <span>24h (第1天)</span>
-                    <span>48h (第2天)</span>
-                    <span>72h (第3天)</span>
-                </div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; color:#64748b; margin-top:4px;"><span>0h</span><span>12h</span><span>24h</span><span>48h</span><span>72h</span></div>
             </div>
-
             <div class="filter-bar">
-                <button class="filter-btn active" onclick="setPass4Filter('all', this)">全部 / All</button>
+                <button class="filter-btn active" onclick="setPass4Filter('all', this)">全部</button>
                 <button class="filter-btn" onclick="setPass4Filter('self', this)">✅ 仅本人</button>
                 <button class="filter-btn" onclick="setPass4Filter('pilot', this)">🤝 仅代打</button>
                 <button class="filter-btn" onclick="setPass4Filter('both', this)">🔄 本人+代打</button>
                 <button class="filter-btn" onclick="setPass4Filter('absent', this)">❌ 无法参加</button>
-                <button class="filter-btn" onclick="loadPass4Data()" style="margin-left:auto;">🔄 刷新统计</button>
+                <button class="filter-btn" onclick="loadPass4Data()" style="margin-left:auto;">🔄 刷新</button>
             </div>
-
             <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>名称 / Name</th>
-                        <th>CH</th>
-                        <th>战力 / Power</th>
-                        <th>击杀分 / KP</th>
-                        <th>部队数</th>
-                        <th>可战时长</th>
-                        <th>参加状态 / Status</th>
-                        <th>更新时间</th>
-                    </tr>
-                </thead>
-                <tbody id="pass4-body">
-                    <tr><td colspan="9">点击切换标签页自动加载...</td></tr>
-                </tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>部队数</th><th>可战时长</th><th>状态</th><th>更新时间</th></tr></thead>
+                <tbody id="pass4-body"><tr><td colspan="9">加载中...</td></tr></tbody>
             </table>
         </div>
 
-        <!-- 3. 未绑定高战预警 -->
         <div id="tab-unbound" class="tab-content card">
-            <h3>⚠️ 未绑定农场的独立高战玩家 (战力 ≥ 30M) / Unbound High Power <span id="unbound-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
+            <h3>⚠️ 未绑定农场的独立高战 (≥ 30M) <span id="unbound-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>名称 / Name</th>
-                        <th>CH</th>
-                        <th>战力 / Power</th>
-                        <th>击杀分 / KP</th>
-                    </tr>
-                </thead>
-                <tbody id="unbound-body">
-                    <tr><td colspan="5">加载中... / Loading...</td></tr>
-                </tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th></tr></thead>
+                <tbody id="unbound-body"><tr><td colspan="5">加载中...</td></tr></tbody>
             </table>
         </div>
 
-        <!-- 4. 隐藏账号列表 -->
-        <div id="tab-hidden" class="tab-content card">
-            <h3>🚫 隐藏账号列表 (Clickable = False) / Hidden Accounts <span id="hidden-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
+        <div id="tab-no-pass4" class="tab-content card">
+            <h3>⚠️ 未填写关四登记的高战 (≥ 30M) <span id="no-pass4-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>名称 / Name</th>
-                        <th>CH</th>
-                        <th>战力 / Power</th>
-                        <th>击杀分 / KP</th>
-                    </tr>
-                </thead>
-                <tbody id="hidden-body">
-                    <tr><td colspan="5">加载中... / Loading...</td></tr>
-                </tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th></tr></thead>
+                <tbody id="no-pass4-body"><tr><td colspan="5">加载中...</td></tr></tbody>
+            </table>
+        </div>
+
+        <div id="tab-hidden" class="tab-content card">
+            <h3>🚫 隐藏账号 <span id="hidden-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
+            <table>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th></tr></thead>
+                <tbody id="hidden-body"><tr><td colspan="5">加载中...</td></tr></tbody>
+            </table>
+        </div>
+
+        <div id="tab-trash" class="tab-content card">
+            <h3>🗑️ 回收站（已软删除玩家，可一键恢复） <span id="trash-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
+            <table>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>删除时间</th><th>操作</th></tr></thead>
+                <tbody id="trash-body"><tr><td colspan="7">暂无已删除玩家</td></tr></tbody>
+            </table>
+        </div>
+
+        <div id="tab-logs" class="tab-content card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3 style="margin:0;">📜 操作历史审计日志（最近 200 条）</h3>
+                <button class="filter-btn" onclick="loadLogs()">🔄 刷新日志</button>
+            </div>
+            <table>
+                <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>目标 ID</th><th>详情</th></tr></thead>
+                <tbody id="logs-body"><tr><td colspan="5">点击标签页自动加载...</td></tr></tbody>
             </table>
         </div>
 
@@ -556,37 +202,22 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         </div>
     </div>
 
-    <!-- 手动添加/编辑玩家弹窗 -->
+    <!-- 手动添加/编辑弹窗 -->
     <div id="manual-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:10000; align-items:center; justify-content:center; padding:15px;">
-        <div style="background:white; padding:22px; border-radius:8px; width:100%; max-width:420px; box-shadow:0 8px 24px rgba(0,0,0,0.2);">
+        <div style="background:white; padding:22px; border-radius:8px; width:100%; max-width:420px;">
             <h3 style="margin-top:0;">➕ 手动添加 / 更新玩家信息</h3>
-            
             <label style="font-size:13px; font-weight:bold;">Governor ID *</label>
-            <input type="number" id="m-gov-id" placeholder="如：12345678" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-
-            <label style="font-size:13px; font-weight:bold;">玩家名称 / Governor Name *</label>
-            <input type="text" id="m-gov-name" placeholder="如：PIKA 兽" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-
+            <input type="number" id="m-gov-id" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+            <label style="font-size:13px; font-weight:bold;">玩家名称 *</label>
+            <input type="text" id="m-gov-name" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
             <div style="display:flex; gap:10px;">
-                <div style="flex:1;">
-                    <label style="font-size:13px; font-weight:bold;">市政厅等级 (CH)</label>
-                    <input type="number" id="m-gov-ch" value="25" min="1" max="25" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-                </div>
-                <div style="flex:1;">
-                    <label style="font-size:13px; font-weight:bold;">是否可见 (Clickable)</label>
-                    <select id="m-gov-clickable" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-                        <option value="true" selected>TRUE (正常显示)</option>
-                        <option value="false">FALSE (隐藏)</option>
-                    </select>
-                </div>
+                <div style="flex:1;"><label style="font-size:13px; font-weight:bold;">CH</label><input type="number" id="m-gov-ch" value="25" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;"></div>
+                <div style="flex:1;"><label style="font-size:13px; font-weight:bold;">可见性</label><select id="m-gov-clickable" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;"><option value="true">TRUE</option><option value="false">FALSE</option></select></div>
             </div>
-
             <label style="font-size:13px; font-weight:bold;">战力 / Power</label>
             <input type="number" id="m-gov-power" value="0" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-
-            <label style="font-size:13px; font-weight:bold;">击杀分 / Total KP</label>
+            <label style="font-size:13px; font-weight:bold;">击杀分 / KP</label>
             <input type="number" id="m-gov-kp" value="0" style="width:100%; padding:10px; margin:6px 0 16px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-
             <div style="display:flex; gap:10px;">
                 <button onclick="submitManualGovernor()" style="flex:1; padding:10px; background:#28a745; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">💾 保存</button>
                 <button onclick="closeManualModal()" style="flex:1; padding:10px; background:#6c757d; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">取消</button>
@@ -596,36 +227,63 @@ Description : Administrative dashboard interface for hierarchy view, unbound
     </div>
 
     <script>
-        let adminData = null;
-        let pass4Data = null;
-        let pass4Filter = 'all';
-        let currentTab = 'hierarchy';
-        let searchTimer = null;
+        let adminToken = sessionStorage.getItem('rok_admin_token') || '';
+        let adminData = null, pass4Data = null, pass4Filter = 'all', currentTab = 'hierarchy', searchTimer = null;
         const RENDER_LIMIT = 100;
 
-        function openManualModal(gov = null) {
-            document.getElementById('m-gov-msg').innerText = '';
-            if (gov) {
-                document.getElementById('m-gov-id').value = gov.id || '';
-                document.getElementById('m-gov-name').value = gov.name || '';
-                document.getElementById('m-gov-ch').value = gov.ch || 25;
-                document.getElementById('m-gov-power').value = gov.power || 0;
-                document.getElementById('m-gov-kp').value = gov.kp || 0;
-                document.getElementById('m-gov-clickable').value = 'true';
-            } else {
-                document.getElementById('m-gov-id').value = '';
-                document.getElementById('m-gov-name').value = '';
-                document.getElementById('m-gov-ch').value = 25;
-                document.getElementById('m-gov-power').value = 0;
-                document.getElementById('m-gov-kp').value = 0;
-                document.getElementById('m-gov-clickable').value = 'true';
-            }
-            document.getElementById('manual-modal').style.display = 'flex';
+        function adminFetch(url, options = {}) {
+            options.headers = Object.assign({}, options.headers, { 'X-Admin-Password': adminToken });
+            return fetch(url, options).then(res => {
+                if (res.status === 401) {
+                    doAdminLogout();
+                    throw new Error('Unauthorized');
+                }
+                return res.json();
+            });
         }
 
-        function closeManualModal() {
-            document.getElementById('manual-modal').style.display = 'none';
+        function doAdminLogin() {
+            const pwd = document.getElementById('admin-pwd-input').value;
+            const msg = document.getElementById('login-msg');
+            msg.innerText = '';
+            fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: pwd })
+            })
+            .then(async res => ({ ok: res.ok, data: await res.json() }))
+            .then(({ ok, data }) => {
+                if (ok && data.status === 'success') {
+                    adminToken = pwd;
+                    sessionStorage.setItem('rok_admin_token', pwd);
+                    document.getElementById('login-overlay').style.display = 'none';
+                    document.getElementById('main-app').style.display = 'block';
+                    loadAdminData();
+                } else {
+                    msg.innerText = data.msg || '密码错误';
+                }
+            });
         }
+
+        function doAdminLogout() {
+            adminToken = '';
+            sessionStorage.removeItem('rok_admin_token');
+            document.getElementById('main-app').style.display = 'none';
+            document.getElementById('login-overlay').style.display = 'flex';
+            document.getElementById('admin-pwd-input').value = '';
+        }
+
+        function openManualModal() {
+            document.getElementById('m-gov-msg').innerText = '';
+            document.getElementById('m-gov-id').value = '';
+            document.getElementById('m-gov-name').value = '';
+            document.getElementById('m-gov-ch').value = 25;
+            document.getElementById('m-gov-power').value = 0;
+            document.getElementById('m-gov-kp').value = 0;
+            document.getElementById('m-gov-clickable').value = 'true';
+            document.getElementById('manual-modal').style.display = 'flex';
+        }
+        function closeManualModal() { document.getElementById('manual-modal').style.display = 'none'; }
 
         function submitManualGovernor() {
             const msgEl = document.getElementById('m-gov-msg');
@@ -637,440 +295,223 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 kp: document.getElementById('m-gov-kp').value,
                 clickable: document.getElementById('m-gov-clickable').value === 'true'
             };
-
-            if (!payload.id || !payload.name) {
-                msgEl.style.color = '#dc3545';
-                msgEl.innerText = '请填写 Governor ID 和玩家名称！';
-                return;
-            }
-
-            fetch('/api/admin/governor/save', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.status === 'success') {
-                    alert(data.msg);
-                    closeManualModal();
-                    loadAdminData();
-                    if (pass4Data) loadPass4Data();
-                } else {
-                    msgEl.style.color = '#dc3545';
-                    msgEl.innerText = data.msg;
-                }
-            })
-            .catch(err => {
-                msgEl.style.color = '#dc3545';
-                msgEl.innerText = '网络请求失败：' + err;
+            adminFetch('/api/admin/governor/save', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+            }).then(data => {
+                if (data.status === 'success') { alert(data.msg); closeManualModal(); loadAdminData(); if (pass4Data) loadPass4Data(); }
+                else { msgEl.style.color = '#dc3545'; msgEl.innerText = data.msg; }
             });
         }
 
         function loadAdminData() {
-            fetch('/api/admin/data')
-                .then(res => res.json())
-                .then(data => {
-                    adminData = data;
-                    const badge = document.getElementById('update-badge');
-                    if (data.is_today) {
-                        badge.classList.add('today');
-                        badge.innerHTML = `✅ 今日已更新 / Updated Today (${data.last_updated})`;
-                    } else {
-                        badge.classList.remove('today');
-                        badge.innerHTML = `📅 数据更新于 / Last Updated: ${data.last_updated}`;
-                    }
-                    applySearchFilter(false);
-                });
+            adminFetch('/api/admin/data').then(data => {
+                adminData = data;
+                const badge = document.getElementById('update-badge');
+                badge.classList.toggle('today', !!data.is_today);
+                badge.innerHTML = data.is_today ? `✅ 今日已更新 (${data.last_updated})` : `📅 更新于: ${data.last_updated}`;
+                applySearchFilter(false);
+            });
         }
 
         function loadPass4Data() {
-            fetch('/api/admin/pass4')
-                .then(res => res.json())
-                .then(data => {
-                    pass4Data = data;
-                    const s = data.summary || {};
-                    document.getElementById('p4-sum-marches').innerText = s.total_valid_marches || 0;
-                    document.getElementById('p4-sum-total').innerText = s.total_registered || 0;
-                    document.getElementById('p4-sum-attend').innerText = `${s.count_self || 0} / ${s.count_pilot || 0} / ${s.count_both || 0}`;
-                    document.getElementById('p4-sum-absent').innerText = s.count_absent || 0;
-                    updateHourSlider();
-                    renderPass4Table();
-                });
+            adminFetch('/api/admin/pass4').then(data => {
+                pass4Data = data;
+                const s = data.summary || {};
+                document.getElementById('p4-sum-marches').innerText = s.total_valid_marches || 0;
+                document.getElementById('p4-sum-total').innerText = s.total_registered || 0;
+                document.getElementById('p4-sum-attend').innerText = `${s.count_self || 0} / ${s.count_pilot || 0} / ${s.count_both || 0}`;
+                document.getElementById('p4-sum-absent').innerText = s.count_absent || 0;
+                updateHourSlider();
+                renderPass4Table();
+            });
+        }
+
+        function loadLogs() {
+            adminFetch('/api/admin/logs').then(data => {
+                const tbody = document.getElementById('logs-body');
+                const logs = data.logs || [];
+                if (logs.length === 0) { tbody.innerHTML = '<tr><td colspan="5">暂无操作记录</td></tr>'; return; }
+                tbody.innerHTML = logs.map(l => `
+                    <tr>
+                        <td style="font-size:12px;color:#666;">${l.created_at}</td>
+                        <td><strong>${l.actor}</strong></td>
+                        <td>${l.action}</td>
+                        <td>${l.target_id || '-'}</td>
+                        <td>${l.detail}</td>
+                    </tr>
+                `).join('');
+            });
         }
 
         function updateHourSlider() {
             const h = Number(document.getElementById('p4-hour-slider').value || 0);
             document.getElementById('p4-slider-val').innerText = h;
-
             if (!pass4Data || !pass4Data.records) return;
-            let activePlayers = 0;
-            let activeMarches = 0;
-
-            pass4Data.records.forEach(r => {
-                if (r.status !== 'absent' && Number(r.hours || 0) >= h) {
-                    activePlayers++;
-                    activeMarches += Number(r.marches || 0);
-                }
-            });
-
-            document.getElementById('p4-slider-players').innerText = activePlayers;
-            document.getElementById('p4-slider-marches').innerText = activeMarches;
+            let p = 0, m = 0;
+            pass4Data.records.forEach(r => { if (r.status !== 'absent' && Number(r.hours || 0) >= h) { p++; m += Number(r.marches || 0); } });
+            document.getElementById('p4-slider-players').innerText = p;
+            document.getElementById('p4-slider-marches').innerText = m;
         }
 
         function setPass4Filter(filter, btnEl) {
             pass4Filter = filter;
-            document.querySelectorAll('.filter-btn').forEach(b => {
-                if (b.innerText.includes('全部') || b.innerText.includes('本人') || b.innerText.includes('代打') || b.innerText.includes('无法')) {
-                    b.classList.remove('active');
-                }
-            });
+            document.querySelectorAll('#tab-pass4 .filter-btn').forEach(b => b.classList.remove('active'));
             btnEl.classList.add('active');
             renderPass4Table();
         }
 
         function renderPass4Table() {
             const tbody = document.getElementById('pass4-body');
-            if (!pass4Data || !pass4Data.records) {
-                tbody.innerHTML = '<tr><td colspan="9">加载中...</td></tr>';
-                return;
-            }
-
-            const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-            const list = pass4Data.records.filter(r => {
-                const matchStatus = (pass4Filter === 'all') || (r.status === pass4Filter);
-                const matchKeyword = !keyword || String(r.id).includes(keyword) || (r.name && r.name.toLowerCase().includes(keyword));
-                return matchStatus && matchKeyword;
-            });
-
-            if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="9">暂无匹配登记记录 / No Matching Records</td></tr>';
-                return;
-            }
-
-            const statusLabels = {
+            if (!pass4Data) return;
+            const kw = document.getElementById('search-input').value.trim().toLowerCase();
+            const list = (pass4Data.records || []).filter(r =>
+                (pass4Filter === 'all' || r.status === pass4Filter) &&
+                (!kw || String(r.id).includes(kw) || (r.name && r.name.toLowerCase().includes(kw)))
+            );
+            if (list.length === 0) { tbody.innerHTML = '<tr><td colspan="9">暂无匹配记录</td></tr>'; return; }
+            const labels = {
                 'self': '<span class="status-badge status-self">✅ 仅本人</span>',
                 'pilot': '<span class="status-badge status-pilot">🤝 仅代打</span>',
                 'both': '<span class="status-badge status-both">🔄 本人+代打</span>',
                 'absent': '<span class="status-badge status-absent">❌ 无法参加</span>'
             };
-
-            const htmlParts = list.map(r => {
-                const isAbsent = r.status === 'absent';
-                const rowClass = isAbsent ? 'class="row-absent"' : '';
-                const marchText = isAbsent 
-                    ? `<span>${r.marches} 队</span> <small style="color:#b91c1c;">(不计入总队数)</small>` 
-                    : `<strong>${r.marches} 队</strong>`;
-                return `
-                    <tr ${rowClass}>
-                        <td>${r.id}</td>
-                        <td><strong>${r.name}</strong></td>
-                        <td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
-                        <td>${Number(r.power).toLocaleString()}</td>
-                        <td>${Number(r.kp).toLocaleString()}</td>
-                        <td>${marchText}</td>
-                        <td><strong>${r.hours || 0} h</strong></td>
-                        <td>${statusLabels[r.status] || r.status}</td>
-                        <td style="font-size:12px; color:#666;">${r.updated_at}</td>
-                    </tr>
-                `;
-            });
-
-            tbody.innerHTML = htmlParts.join('');
-        }
-
-        function handleCsvUpload(input) {
-            if (!input.files || input.files.length === 0) return;
-            const file = input.files[0];
-
-            if (!confirm(`确定要上传 "${file.name}" 覆盖更新全服玩家数据吗？\n（原有农场绑定关系与关四登记将完整保留）`)) {
-                input.value = '';
-                return;
-            }
-
-            const btn = document.getElementById('btn-upload-csv');
-            const originalText = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '⏳ 正在写入数据库...';
-
-            const formData = new FormData();
-            formData.append('file', file);
-
-            fetch('/api/admin/upload_csv', {
-                method: 'POST',
-                body: formData
-            })
-            .then(res => res.json())
-            .then(data => {
-                alert(data.msg);
-                if (data.status === 'success') {
-                    loadAdminData();
-                    if (pass4Data) loadPass4Data();
-                }
-            })
-            .catch(err => {
-                alert('上传出错，请检查网络或文件格式：' + err);
-            })
-            .finally(() => {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-                input.value = '';
-            });
-        }
-
-        function exportToCsv() {
-            if (!adminData || !adminData.hierarchy) {
-                alert('暂无数据可导出！');
-                return;
-            }
-
-            const rows = [
-                ['账号类型', '所属主号ID', '当前账号ID', '玩家名称', 'CH等级', '战力(Power)', '击杀分(KP)', '绑定农场数量']
-            ];
-
-            adminData.hierarchy.forEach(item => {
-                const m = item.main;
-                const farmCount = (item.farms || []).length;
-                rows.push([
-                    '主账号', m.id, m.id, `"${(m.name || '').replace(/"/g, '""')}"`,
-                    m.ch || 0, m.power || 0, m.kp || 0, farmCount
-                ]);
-                if (item.farms && item.farms.length > 0) {
-                    item.farms.forEach(f => {
-                        rows.push([
-                            '农场小号', m.id, f.id, `"${(f.name || '').replace(/"/g, '""')}"`,
-                            f.ch || 0, f.power || 0, f.kp || 0, '-'
-                        ]);
-                    });
-                }
-            });
-
-            const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            const dateStr = new Date().toISOString().slice(0, 10);
-            link.setAttribute('href', url);
-            link.setAttribute('download', `ROK_Kingdom_Bindings_${dateStr}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
-
-        function debouncedSearch() {
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(() => {
-                applySearchFilter(false);
-            }, 250);
-        }
-
-        function applySearchFilter(showAll = false) {
-            if (currentTab === 'pass4') {
-                if (!pass4Data) {
-                    loadPass4Data();
-                } else {
-                    renderPass4Table();
-                }
-                return;
-            }
-
-            if (!adminData) return;
-            const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-
-            if (currentTab === 'hierarchy') {
-                const list = !keyword ? (adminData.hierarchy || []) : (adminData.hierarchy || []).filter(item => {
-                    const m = item.main;
-                    const matchMain = String(m.id).includes(keyword) || (m.name && m.name.toLowerCase().includes(keyword));
-                    const matchFarm = (item.farms || []).some(f => 
-                        String(f.id).includes(keyword) || (f.name && f.name.toLowerCase().includes(keyword))
-                    );
-                    return matchMain || matchFarm;
-                });
-                renderHierarchy(list, showAll);
-            } else if (currentTab === 'unbound') {
-                const list = !keyword ? (adminData.unbound_high || []) : (adminData.unbound_high || []).filter(u => 
-                    String(u.id).includes(keyword) || (u.name && u.name.toLowerCase().includes(keyword))
-                );
-                renderUnbound(list, showAll);
-            } else if (currentTab === 'hidden') {
-                const list = !keyword ? (adminData.hidden || []) : (adminData.hidden || []).filter(h => 
-                    String(h.id).includes(keyword) || (h.name && h.name.toLowerCase().includes(keyword))
-                );
-                renderHidden(list, showAll);
-            }
-        }
-
-        function clearSearch() {
-            document.getElementById('search-input').value = '';
-            applySearchFilter(false);
-        }
-
-        function renderHierarchy(hierarchy, showAll = false) {
-            const tbody = document.getElementById('hierarchy-body');
-            const countEl = document.getElementById('hierarchy-count');
-            const total = hierarchy ? hierarchy.length : 0;
-            countEl.innerText = `(共 ${total} 组主号)`;
-
-            if (total === 0) {
-                tbody.innerHTML = '<tr><td colspan="8">暂无匹配数据 / No Matching Data</td></tr>';
-                return;
-            }
-
-            const displayList = showAll ? hierarchy : hierarchy.slice(0, RENDER_LIMIT);
-            const htmlParts = [];
-            let mainIdx = 1;
-
-            for (let i = 0; i < displayList.length; i++) {
-                const item = displayList[i];
-                const m = item.main;
-                const farms = item.farms || [];
-                const farmBadge = farms.length > 0 ? `<span class="farm-count-badge">🚜 x${farms.length}</span>` : '';
-
-                htmlParts.push(`
-                    <tr class="main-row">
-                        <td>#${mainIdx++}</td>
-                        <td><span style="color:#007bff;">👑 主账号</span></td>
-                        <td>${m.id}</td>
-                        <td>${m.name} ${farmBadge}</td>
-                        <td><span class="ch-badge">CH ${m.ch || 'N/A'}</span></td>
-                        <td>${Number(m.power).toLocaleString()}</td>
-                        <td>${Number(m.kp).toLocaleString()}</td>
-                        <td>-</td>
-                    </tr>
-                `);
-
-                for (let j = 0; j < farms.length; j++) {
-                    const f = farms[j];
-                    const kpWarn = f.kp_warning ? `<span class="kp-alert"> (⚠️ KP过高)</span>` : '';
-                    htmlParts.push(`
-                        <tr class="farm-row">
-                            <td></td>
-                            <td class="farm-indent">└ 🚜 农场号</td>
-                            <td>${f.id}</td>
-                            <td>${f.name}</td>
-                            <td><span class="ch-badge">CH ${f.ch || 'N/A'}</span></td>
-                            <td>${Number(f.power).toLocaleString()}</td>
-                            <td>${Number(f.kp).toLocaleString()}${kpWarn}</td>
-                            <td>
-                                <button class="btn-sm-danger" onclick="unbindFarm(${f.id})">解绑 / Unbind</button>
-                            </td>
-                        </tr>
-                    `);
-                }
-            }
-
-            if (!showAll && total > RENDER_LIMIT) {
-                htmlParts.push(`
-                    <tr>
-                        <td colspan="8" class="limit-notice">
-                            ⚡ 为防止卡顿，当前仅显示前 ${RENDER_LIMIT} 条匹配结果（共 ${total} 条）。请输入更精确的 ID 或名称筛选
-                            <button class="btn-show-all" onclick="applySearchFilter(true)">仍要全部显示</button>
-                        </td>
-                    </tr>
-                `);
-            }
-
-            tbody.innerHTML = htmlParts.join('');
-        }
-
-        function renderUnbound(unbound, showAll = false) {
-            const tbody = document.getElementById('unbound-body');
-            const countEl = document.getElementById('unbound-count');
-            const total = unbound ? unbound.length : 0;
-            countEl.innerText = `(共 ${total} 人)`;
-
-            if (total === 0) {
-                tbody.innerHTML = '<tr><td colspan="5">暂无匹配账号 / No Matching Accounts</td></tr>';
-                return;
-            }
-
-            const displayList = showAll ? unbound : unbound.slice(0, RENDER_LIMIT);
-            const htmlParts = displayList.map(u => `
-                <tr>
-                    <td>${u.id}</td>
-                    <td><strong>${u.name}</strong></td>
-                    <td><span class="ch-badge">CH ${u.ch || 'N/A'}</span></td>
-                    <td>${Number(u.power).toLocaleString()}</td>
-                    <td>${Number(u.kp).toLocaleString()}</td>
+            tbody.innerHTML = list.map(r => `
+                <tr class="${r.status === 'absent' ? 'row-absent' : ''}">
+                    <td>${r.id}</td><td><strong>${r.name}</strong></td><td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
+                    <td>${Number(r.power).toLocaleString()}</td><td>${Number(r.kp).toLocaleString()}</td>
+                    <td><strong>${r.marches} 队</strong></td><td><strong>${r.hours || 0} h</strong></td>
+                    <td>${labels[r.status] || r.status}</td><td style="font-size:12px;color:#666;">${r.updated_at}</td>
                 </tr>
-            `);
-
-            if (!showAll && total > RENDER_LIMIT) {
-                htmlParts.push(`
-                    <tr>
-                        <td colspan="5" class="limit-notice">
-                            ⚡ 为防止卡顿，当前仅显示前 ${RENDER_LIMIT} 条（共 ${total} 条）。请输入更精确关键词
-                            <button class="btn-show-all" onclick="applySearchFilter(true)">仍要全部显示</button>
-                        </td>
-                    </tr>
-                `);
-            }
-
-            tbody.innerHTML = htmlParts.join('');
+            `).join('');
         }
 
-        function renderHidden(hidden, showAll = false) {
-            const tbody = document.getElementById('hidden-body');
-            const countEl = document.getElementById('hidden-count');
-            const total = hidden ? hidden.length : 0;
-            countEl.innerText = `(共 ${total} 人)`;
+        function deleteGovernor(govId, govName) {
+            if (!confirm(`确定将 "${govName}" (ID: ${govId}) 移入回收站吗？\n（随时可在「回收站」标签页恢复）`)) return;
+            adminFetch('/api/admin/governor/delete', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: govId })
+            }).then(data => { alert(data.msg); if (data.status === 'success') { loadAdminData(); if (pass4Data) loadPass4Data(); } });
+        }
 
-            if (total === 0) {
-                tbody.innerHTML = '<tr><td colspan="5">暂无匹配账号 / No Matching Accounts</td></tr>';
-                return;
-            }
-
-            const displayList = showAll ? hidden : hidden.slice(0, RENDER_LIMIT);
-            const htmlParts = displayList.map(h => `
-                <tr>
-                    <td>${h.id}</td>
-                    <td>${h.name}</td>
-                    <td><span class="ch-badge">CH ${h.ch || 'N/A'}</span></td>
-                    <td>${Number(h.power).toLocaleString()}</td>
-                    <td>${Number(h.kp).toLocaleString()}</td>
-                </tr>
-            `);
-
-            if (!showAll && total > RENDER_LIMIT) {
-                htmlParts.push(`
-                    <tr>
-                        <td colspan="5" class="limit-notice">
-                            ⚡ 为防止卡顿，当前仅显示前 ${RENDER_LIMIT} 条（共 ${total} 条）。请输入更精确关键词
-                            <button class="btn-show-all" onclick="applySearchFilter(true)">仍要全部显示</button>
-                        </td>
-                    </tr>
-                `);
-            }
-
-            tbody.innerHTML = htmlParts.join('');
+        function restoreGovernor(govId, govName) {
+            adminFetch('/api/admin/governor/restore', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: govId })
+            }).then(data => { alert(data.msg); if (data.status === 'success') { loadAdminData(); if (pass4Data) loadPass4Data(); } });
         }
 
         function unbindFarm(farmId) {
-            if (!confirm(`确定要在后台解绑农场 (ID: ${farmId}) 吗？`)) return;
-            fetch('/api/unbind', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ farm_id: farmId })
-            })
-            .then(res => res.json())
-            .then(data => {
-                alert(data.msg);
-                if (data.status === 'success') {
-                    loadAdminData();
-                }
-            });
+            if (!confirm(`确定解绑农场 (ID: ${farmId}) 吗？`)) return;
+            adminFetch('/api/unbind', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ farm_id: farmId })
+            }).then(data => { alert(data.msg); if (data.status === 'success') loadAdminData(); });
         }
 
-        function switchTab(tabName, btnElement) {
+        function handleCsvUpload(input) {
+            if (!input.files || !input.files.length) return;
+            const file = input.files[0];
+            if (!confirm(`确定无损合并上传 "${file.name}" 吗？`)) { input.value = ''; return; }
+            const btn = document.getElementById('btn-upload-csv');
+            const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '⏳ 上传中...';
+            const fd = new FormData(); fd.append('file', file);
+            adminFetch('/api/admin/upload_csv', { method: 'POST', body: fd })
+                .then(data => { alert(data.msg); if (data.status === 'success') { loadAdminData(); if (pass4Data) loadPass4Data(); } })
+                .finally(() => { btn.disabled = false; btn.innerHTML = orig; input.value = ''; });
+        }
+
+        function exportToCsv() {
+            if (!adminData || !adminData.hierarchy) return alert('暂无数据可导出！');
+            const rows = [['账号类型', '所属主号ID', '当前账号ID', '玩家名称', 'CH等级', '战力', '击杀分', '绑定农场数']];
+            adminData.hierarchy.forEach(item => {
+                const m = item.main, fs = item.farms || [];
+                rows.push(['主账号', m.id, m.id, `"${(m.name || '').replace(/"/g, '""')}"`, m.ch || 0, m.power || 0, m.kp || 0, fs.length]);
+                fs.forEach(f => rows.push(['农场小号', m.id, f.id, `"${(f.name || '').replace(/"/g, '""')}"`, f.ch || 0, f.power || 0, f.kp || 0, '-']));
+            });
+            const blob = new Blob(['\uFEFF' + rows.map(e => e.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ROK_Bindings_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+
+        function debouncedSearch() { clearTimeout(searchTimer); searchTimer = setTimeout(() => applySearchFilter(false), 250); }
+        function clearSearch() { document.getElementById('search-input').value = ''; applySearchFilter(false); }
+
+        function applySearchFilter(showAll = false) {
+            if (currentTab === 'pass4') return pass4Data ? renderPass4Table() : loadPass4Data();
+            if (currentTab === 'logs') return loadLogs();
+            if (!adminData) return;
+            const kw = document.getElementById('search-input').value.trim().toLowerCase();
+            const match = u => !kw || String(u.id).includes(kw) || (u.name && u.name.toLowerCase().includes(kw));
+
+            if (currentTab === 'hierarchy') {
+                const list = (adminData.hierarchy || []).filter(item => match(item.main) || (item.farms || []).some(match));
+                renderHierarchy(list, showAll);
+            } else if (currentTab === 'unbound') {
+                renderSimpleTable('unbound-body', 'unbound-count', (adminData.unbound_high || []).filter(match), showAll, '暂无匹配账号');
+            } else if (currentTab === 'no-pass4') {
+                renderSimpleTable('no-pass4-body', 'no-pass4-count', (adminData.unregistered_pass4_high || []).filter(match), showAll, '🎉 所有 ≥30M 高战均已填写！');
+            } else if (currentTab === 'hidden') {
+                renderSimpleTable('hidden-body', 'hidden-count', (adminData.hidden || []).filter(match), showAll, '暂无隐藏账号');
+            } else if (currentTab === 'trash') {
+                renderTrash((adminData.trash || []).filter(match));
+            }
+        }
+
+        function renderHierarchy(hierarchy, showAll) {
+            const tbody = document.getElementById('hierarchy-body');
+            document.getElementById('hierarchy-count').innerText = `(共 ${hierarchy.length} 组主号)`;
+            if (!hierarchy.length) { tbody.innerHTML = '<tr><td colspan="8">暂无匹配数据</td></tr>'; return; }
+            const list = showAll ? hierarchy : hierarchy.slice(0, RENDER_LIMIT);
+            const parts = [];
+            list.forEach((item, idx) => {
+                const m = item.main, fs = item.farms || [];
+                const safeName = (m.name || '').replace(/'/g, "\\'");
+                parts.push(`<tr class="main-row"><td>#${idx+1}</td><td style="color:#007bff;">👑 主号</td><td>${m.id}</td><td>${m.name} ${fs.length ? `<span class="farm-count-badge">🚜 x${fs.length}</span>` : ''}</td><td><span class="ch-badge">CH ${m.ch || 'N/A'}</span></td><td>${Number(m.power).toLocaleString()}</td><td>${Number(m.kp).toLocaleString()}</td><td><button class="btn-sm-danger" onclick="deleteGovernor(${m.id}, '${safeName}')">移入回收站</button></td></tr>`);
+                fs.forEach(f => {
+                    parts.push(`<tr class="farm-row"><td></td><td class="farm-indent">└ 🚜 农场</td><td>${f.id}</td><td>${f.name}</td><td><span class="ch-badge">CH ${f.ch || 'N/A'}</span></td><td>${Number(f.power).toLocaleString()}</td><td>${Number(f.kp).toLocaleString()}${f.kp_warning ? ' <span class="kp-alert">(⚠️ KP高)</span>' : ''}</td><td><button class="btn-sm-danger" onclick="unbindFarm(${f.id})">解绑</button></td></tr>`);
+                });
+            });
+            if (!showAll && hierarchy.length > RENDER_LIMIT) parts.push(`<tr><td colspan="8" class="limit-notice">仅显示前 ${RENDER_LIMIT} 条 <button class="btn-show-all" onclick="applySearchFilter(true)">全部显示</button></td></tr>`);
+            tbody.innerHTML = parts.join('');
+        }
+
+        function renderSimpleTable(bodyId, countId, list, showAll, emptyMsg) {
+            document.getElementById(countId).innerText = `(共 ${list.length} 人)`;
+            const tbody = document.getElementById(bodyId);
+            if (!list.length) { tbody.innerHTML = `<tr><td colspan="5">${emptyMsg}</td></tr>`; return; }
+            const disp = showAll ? list : list.slice(0, RENDER_LIMIT);
+            const parts = disp.map(u => `<tr><td>${u.id}</td><td><strong>${u.name}</strong></td><td><span class="ch-badge">CH ${u.ch || 'N/A'}</span></td><td>${Number(u.power).toLocaleString()}</td><td>${Number(u.kp).toLocaleString()}</td></tr>`);
+            if (!showAll && list.length > RENDER_LIMIT) parts.push(`<tr><td colspan="5" class="limit-notice">仅显示前 ${RENDER_LIMIT} 条 <button class="btn-show-all" onclick="applySearchFilter(true)">全部显示</button></td></tr>`);
+            tbody.innerHTML = parts.join('');
+        }
+
+        function renderTrash(list) {
+            document.getElementById('trash-count').innerText = `(共 ${list.length} 人)`;
+            const tbody = document.getElementById('trash-body');
+            if (!list.length) { tbody.innerHTML = '<tr><td colspan="7">回收站为空</td></tr>'; return; }
+            tbody.innerHTML = list.map(t => `
+                <tr>
+                    <td>${t.id}</td><td><strong>${t.name}</strong></td><td><span class="ch-badge">CH ${t.ch || 'N/A'}</span></td>
+                    <td>${Number(t.power).toLocaleString()}</td><td>${Number(t.kp).toLocaleString()}</td>
+                    <td style="font-size:12px;color:#666;">${t.deleted_at}</td>
+                    <td><button class="btn-sm-success" onclick="restoreGovernor(${t.id}, '${(t.name || '').replace(/'/g, "\\'")}')">♻️ 恢复</button></td>
+                </tr>
+            `).join('');
+        }
+
+        function switchTab(tabName, btnEl) {
             currentTab = tabName;
-            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
-            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
-            btnElement.classList.add('active');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            btnEl.classList.add('active');
             document.getElementById(`tab-${tabName}`).classList.add('active');
             applySearchFilter(false);
         }
 
-        window.onload = loadAdminData;
+        window.onload = function() {
+            if (adminToken) {
+                document.getElementById('login-overlay').style.display = 'none';
+                document.getElementById('main-app').style.display = 'block';
+                loadAdminData();
+            }
+        };
     </script>
 </body>
 
