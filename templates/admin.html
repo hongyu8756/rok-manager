@@ -2,11 +2,11 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.8 (Search Debounce, Batch DOM Rendering & Pagination Cap)
+Version     : 1.9 (Pass 4 March Stats Tab, Attendance Filter & Fast Search)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Administrative dashboard interface for hierarchy view, unbound 
-              high-power alerts, hidden accounts, CSV upload/export, and fast search.
+              high-power alerts, hidden accounts, Pass 4 stats, and fast search.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -106,13 +106,13 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         }
 
         .tab-btn {
-            padding: 10px 20px;
+            padding: 10px 18px;
             background: #e9ecef;
             border: none;
             border-radius: 4px;
             cursor: pointer;
             font-weight: bold;
-            font-size: 15px;
+            font-size: 14px;
         }
 
         .tab-btn.active {
@@ -131,7 +131,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             border: 1px solid #ced4da;
             border-radius: 4px;
             font-size: 14px;
-            width: 260px;
+            width: 240px;
             outline: none;
         }
 
@@ -211,6 +211,96 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             font-size: 0.82em;
             margin-left: 6px;
             font-weight: bold;
+        }
+
+        .status-badge {
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-weight: bold;
+            display: inline-block;
+        }
+
+        .status-self {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-pilot {
+            background: #cce5ff;
+            color: #004085;
+        }
+
+        .status-absent {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .row-absent {
+            background: #fdf2f2;
+            color: #666;
+        }
+
+        /* 关四汇总卡片 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .stat-box {
+            background: #f8f9fa;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 14px;
+            text-align: center;
+        }
+
+        .stat-box.highlight {
+            background: #e7f1ff;
+            border-color: #9ec5fe;
+        }
+
+        .stat-box.danger {
+            background: #fdf2f2;
+            border-color: #f5c2c7;
+        }
+
+        .stat-num {
+            font-size: 26px;
+            font-weight: bold;
+            color: #0f172a;
+            margin-top: 4px;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: #475569;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .filter-btn {
+            padding: 6px 14px;
+            border: 1px solid #ced4da;
+            background: #ffffff;
+            color: #333;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .filter-btn.active {
+            background: #007bff;
+            color: white;
+            border-color: #007bff;
         }
 
         .kp-alert {
@@ -293,8 +383,9 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         <div class="toolbar">
             <div class="nav-tabs">
                 <button class="tab-btn active" onclick="switchTab('hierarchy', this)">全员结构表 / Hierarchy</button>
-                <button class="tab-btn" onclick="switchTab('unbound', this)">未绑定预警 (≥30M) / Unbound High Power</button>
-                <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号 / Hidden Accounts</button>
+                <button class="tab-btn" onclick="switchTab('pass4', this)">⚔️ 关四出战统计 / Pass 4</button>
+                <button class="tab-btn" onclick="switchTab('unbound', this)">未绑定预警 (≥30M)</button>
+                <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号</button>
             </div>
 
             <!-- 搜索栏（带 250ms 防抖优化） -->
@@ -326,7 +417,57 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             </table>
         </div>
 
-        <!-- 2. 未绑定高战预警 -->
+        <!-- 2. 关四出战统计 -->
+        <div id="tab-pass4" class="tab-content card">
+            <h3>⚔️ 本次关四出战与野战部队统计 / Pass 4 Statistics</h3>
+
+            <div class="stats-grid">
+                <div class="stat-box highlight">
+                    <div class="stat-label">有效总野战部队数 (不含无法参加)</div>
+                    <div class="stat-num" id="p4-sum-marches">0</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">已登记总人数</div>
+                    <div class="stat-num" id="p4-sum-total">0</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">可参加 (本人 / 代打)</div>
+                    <div class="stat-num" id="p4-sum-attend">0 / 0</div>
+                </div>
+                <div class="stat-box danger">
+                    <div class="stat-label">❌ 无法参加人数</div>
+                    <div class="stat-num" id="p4-sum-absent">0</div>
+                </div>
+            </div>
+
+            <div class="filter-bar">
+                <button class="filter-btn active" onclick="setPass4Filter('all', this)">全部 / All</button>
+                <button class="filter-btn" onclick="setPass4Filter('self', this)">✅ 本人参加</button>
+                <button class="filter-btn" onclick="setPass4Filter('pilot', this)">🤝 代打参加</button>
+                <button class="filter-btn" onclick="setPass4Filter('absent', this)">❌ 无法参加</button>
+                <button class="filter-btn" onclick="loadPass4Data()" style="margin-left:auto;">🔄 刷新统计</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>名称 / Name</th>
+                        <th>CH</th>
+                        <th>战力 / Power</th>
+                        <th>击杀分 / KP</th>
+                        <th>填写部队数 / Marches</th>
+                        <th>参加状态 / Status</th>
+                        <th>更新时间</th>
+                    </tr>
+                </thead>
+                <tbody id="pass4-body">
+                    <tr><td colspan="8">点击切换标签页自动加载...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 3. 未绑定高战预警 -->
         <div id="tab-unbound" class="tab-content card">
             <h3>⚠️ 未绑定农场的独立高战玩家 (战力 ≥ 30M) / Unbound High Power <span id="unbound-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
@@ -345,7 +486,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             </table>
         </div>
 
-        <!-- 3. 隐藏账号列表 -->
+        <!-- 4. 隐藏账号列表 -->
         <div id="tab-hidden" class="tab-content card">
             <h3>🚫 隐藏账号列表 (Clickable = False) / Hidden Accounts <span id="hidden-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
@@ -373,9 +514,11 @@ Description : Administrative dashboard interface for hierarchy view, unbound
 
     <script>
         let adminData = null;
+        let pass4Data = null;
+        let pass4Filter = 'all';
         let currentTab = 'hierarchy';
         let searchTimer = null;
-        const RENDER_LIMIT = 100; // 单次默认最多渲染 100 条主记录，防止海量 DOM 卡顿
+        const RENDER_LIMIT = 100;
 
         function loadAdminData() {
             fetch('/api/admin/data')
@@ -396,11 +539,84 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 });
         }
 
+        function loadPass4Data() {
+            fetch('/api/admin/pass4')
+                .then(res => res.json())
+                .then(data => {
+                    pass4Data = data;
+                    const s = data.summary || {};
+                    document.getElementById('p4-sum-marches').innerText = s.total_valid_marches || 0;
+                    document.getElementById('p4-sum-total').innerText = s.total_registered || 0;
+                    document.getElementById('p4-sum-attend').innerText = `${s.count_self || 0} / ${s.count_pilot || 0}`;
+                    document.getElementById('p4-sum-absent').innerText = s.count_absent || 0;
+                    renderPass4Table();
+                });
+        }
+
+        function setPass4Filter(filter, btnEl) {
+            pass4Filter = filter;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                if (b.innerText.includes('全部') || b.innerText.includes('本人') || b.innerText.includes('代打') || b.innerText.includes('无法')) {
+                    b.classList.remove('active');
+                }
+            });
+            btnEl.classList.add('active');
+            renderPass4Table();
+        }
+
+        function renderPass4Table() {
+            const tbody = document.getElementById('pass4-body');
+            if (!pass4Data || !pass4Data.records) {
+                tbody.innerHTML = '<tr><td colspan="8">加载中...</td></tr>';
+                return;
+            }
+
+            const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+            const list = pass4Data.records.filter(r => {
+                const matchStatus = (pass4Filter === 'all') || (r.status === pass4Filter);
+                const matchKeyword = !keyword || String(r.id).includes(keyword) || (r.name && r.name.toLowerCase().includes(keyword));
+                return matchStatus && matchKeyword;
+            });
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8">暂无匹配登记记录 / No Matching Records</td></tr>';
+                return;
+            }
+
+            const statusLabels = {
+                'self': '<span class="status-badge status-self">✅ 本人参加</span>',
+                'pilot': '<span class="status-badge status-pilot">🤝 代打参加</span>',
+                'absent': '<span class="status-badge status-absent">❌ 无法参加</span>'
+            };
+
+            const htmlParts = list.map(r => {
+                const isAbsent = r.status === 'absent';
+                const rowClass = isAbsent ? 'class="row-absent"' : '';
+                const marchText = isAbsent 
+                    ? `<span>${r.marches} 队</span> <small style="color:#b91c1c;">(不计入总队数)</small>` 
+                    : `<strong>${r.marches} 队</strong>`;
+                return `
+                    <tr ${rowClass}>
+                        <td>${r.id}</td>
+                        <td><strong>${r.name}</strong></td>
+                        <td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
+                        <td>${Number(r.power).toLocaleString()}</td>
+                        <td>${Number(r.kp).toLocaleString()}</td>
+                        <td>${marchText}</td>
+                        <td>${statusLabels[r.status] || r.status}</td>
+                        <td style="font-size:12px; color:#666;">${r.updated_at}</td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = htmlParts.join('');
+        }
+
         function handleCsvUpload(input) {
             if (!input.files || input.files.length === 0) return;
             const file = input.files[0];
 
-            if (!confirm(`确定要上传 "${file.name}" 覆盖更新全服玩家数据吗？\n（原有农场绑定关系将完整保留）`)) {
+            if (!confirm(`确定要上传 "${file.name}" 覆盖更新全服玩家数据吗？\n（原有农场绑定关系与关四登记将完整保留）`)) {
                 input.value = '';
                 return;
             }
@@ -422,6 +638,7 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 alert(data.msg);
                 if (data.status === 'success') {
                     loadAdminData();
+                    if (pass4Data) loadPass4Data();
                 }
             })
             .catch(err => {
@@ -487,7 +704,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             document.body.removeChild(link);
         }
 
-        // 防抖函数：停止输入 250ms 后再过滤渲染
         function debouncedSearch() {
             clearTimeout(searchTimer);
             searchTimer = setTimeout(() => {
@@ -495,8 +711,16 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             }, 250);
         }
 
-        // 仅渲染当前可见标签页，大幅降低开销
         function applySearchFilter(showAll = false) {
+            if (currentTab === 'pass4') {
+                if (!pass4Data) {
+                    loadPass4Data();
+                } else {
+                    renderPass4Table();
+                }
+                return;
+            }
+
             if (!adminData) return;
             const keyword = document.getElementById('search-input').value.trim().toLowerCase();
 
@@ -528,7 +752,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             applySearchFilter(false);
         }
 
-        // 一次性拼接字符串写入 innerHTML，避免循环反复重绘 DOM
         function renderHierarchy(hierarchy, showAll = false) {
             const tbody = document.getElementById('hierarchy-body');
             const countEl = document.getElementById('hierarchy-count');
