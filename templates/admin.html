@@ -2,7 +2,7 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.6 (Chinese Only, Removed CH, Auto-lookup ID in Rally Leads)
+Version     : 2.7 (Chinese Only, Keep CH everywhere EXCEPT Rally Leads)
 Author      : ROK Kingdom Management Team
 Updated     : 2026-12-22
 =============================================================================
@@ -40,6 +40,7 @@ Updated     : 2026-12-22
         .main-row { background: #f1f3f5; font-weight: bold; }
         .farm-row { background: #ffffff; }
         .farm-indent { padding-left: 30px !important; color: #555; }
+        .ch-badge { background: #17a2b8; color: white; padding: 2px 6px; border-radius: 3px; font-size: 0.85em; font-weight: bold; }
         .farm-count-badge { background: #fff3cd; color: #856404; border: 1px solid #ffeeba; padding: 2px 7px; border-radius: 12px; font-size: 0.82em; margin-left: 6px; font-weight: bold; }
         .status-badge { padding: 3px 8px; border-radius: 4px; font-size: 0.85em; font-weight: bold; display: inline-block; }
         .status-self { background: #d4edda; color: #155724; }
@@ -95,7 +96,7 @@ Updated     : 2026-12-22
 
     <div class="container" id="main-app" style="display:none;">
         <div class="header">
-            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.6</span></h2>
+            <h2 style="margin: 0;">👑 王国管理员后台 <span style="font-size: 0.6em; color: #666; font-weight: normal;">v2.7</span></h2>
             <div class="header-actions">
                 <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
                 <button class="btn-action btn-manual" onclick="openManualModal()">➕ 添加/编辑</button>
@@ -126,8 +127,8 @@ Updated     : 2026-12-22
         <div id="tab-hierarchy" class="tab-content active card">
             <h3>全员结构表 <span id="hierarchy-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead><tr><th>#</th><th>类型</th><th>ID</th><th>名称</th><th>战力</th><th>KP</th><th>操作</th></tr></thead>
-                <tbody id="hierarchy-body"><tr><td colspan="7">加载中...</td></tr></tbody>
+                <thead><tr><th>#</th><th>类型</th><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>操作</th></tr></thead>
+                <tbody id="hierarchy-body"><tr><td colspan="8">加载中...</td></tr></tbody>
             </table>
         </div>
 
@@ -148,12 +149,12 @@ Updated     : 2026-12-22
                 <button class="filter-btn" onclick="loadPass4Data()" style="margin-left:auto;">🔄 刷新</button>
             </div>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>战力</th><th>KP</th><th>部队数</th><th>状态</th><th>更新时间</th></tr></thead>
-                <tbody id="pass4-body"><tr><td colspan="7">加载中...</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>部队数</th><th>状态</th><th>更新时间</th></tr></thead>
+                <tbody id="pass4-body"><tr><td colspan="8">加载中...</td></tr></tbody>
             </table>
         </div>
 
-        <!-- 车头管理页（输入ID实时匹配 + 无CH + 纯中文） -->
+        <!-- 车头管理页（仅此处不显示 CH，输入ID实时匹配 + 纯中文） -->
         <div id="tab-rally-leads" class="tab-content card">
             <h3>🚩 车头信息管理</h3>
             <div class="rally-form">
@@ -180,32 +181,32 @@ Updated     : 2026-12-22
         <div id="tab-unbound" class="tab-content card">
             <h3>⚠️ 未绑定农场的独立高战 (≥ 30M) <span id="unbound-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>战力</th><th>KP</th></tr></thead>
-                <tbody id="unbound-body"><tr><td colspan="4">加载中...</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th></tr></thead>
+                <tbody id="unbound-body"><tr><td colspan="5">加载中...</td></tr></tbody>
             </table>
         </div>
 
         <div id="tab-no-pass4" class="tab-content card">
             <h3>⚠️ 未填写关四登记的高战 (≥ 30M) <span id="no-pass4-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>战力</th><th>KP</th></tr></thead>
-                <tbody id="no-pass4-body"><tr><td colspan="4">加载中...</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th></tr></thead>
+                <tbody id="no-pass4-body"><tr><td colspan="5">加载中...</td></tr></tbody>
             </table>
         </div>
 
         <div id="tab-hidden" class="tab-content card">
             <h3>🚫 隐藏账号 <span id="hidden-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>战力</th><th>KP</th></tr></thead>
-                <tbody id="hidden-body"><tr><td colspan="4">加载中...</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th></tr></thead>
+                <tbody id="hidden-body"><tr><td colspan="5">加载中...</td></tr></tbody>
             </table>
         </div>
 
         <div id="tab-trash" class="tab-content card">
             <h3>🗑️ 回收站（已软删除玩家，可一键恢复） <span id="trash-count" style="font-size: 0.8em; color: #666; font-weight: normal;"></span></h3>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>战力</th><th>KP</th><th>删除时间</th><th>操作</th></tr></thead>
-                <tbody id="trash-body"><tr><td colspan="6">暂无已删除玩家</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>删除时间</th><th>操作</th></tr></thead>
+                <tbody id="trash-body"><tr><td colspan="7">暂无已删除玩家</td></tr></tbody>
             </table>
         </div>
 
@@ -225,7 +226,7 @@ Updated     : 2026-12-22
         </div>
     </div>
 
-    <!-- 手动添加/编辑弹窗 -->
+    <!-- 手动添加/编辑弹窗（保留 CH） -->
     <div id="manual-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:10000; align-items:center; justify-content:center; padding:15px;">
         <div style="background:white; padding:22px; border-radius:8px; width:100%; max-width:420px;">
             <h3 style="margin-top:0;">➕ 手动添加 / 更新玩家信息</h3>
@@ -233,11 +234,19 @@ Updated     : 2026-12-22
             <input type="number" id="m-gov-id" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
             <label style="font-size:13px; font-weight:bold;">玩家名称 *</label>
             <input type="text" id="m-gov-name" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-            <label style="font-size:13px; font-weight:bold;">可见性</label>
-            <select id="m-gov-clickable" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
-                <option value="true">显示</option>
-                <option value="false">隐藏</option>
-            </select>
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;">
+                    <label style="font-size:13px; font-weight:bold;">CH 等级</label>
+                    <input type="number" id="m-gov-ch" value="25" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                </div>
+                <div style="flex:1;">
+                    <label style="font-size:13px; font-weight:bold;">可见性</label>
+                    <select id="m-gov-clickable" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                        <option value="true">显示</option>
+                        <option value="false">隐藏</option>
+                    </select>
+                </div>
+            </div>
             <label style="font-size:13px; font-weight:bold;">战力</label>
             <input type="number" id="m-gov-power" value="0" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
             <label style="font-size:13px; font-weight:bold;">击杀分 (KP)</label>
@@ -330,6 +339,7 @@ Updated     : 2026-12-22
             document.getElementById('m-gov-msg').innerText = '';
             document.getElementById('m-gov-id').value = '';
             document.getElementById('m-gov-name').value = '';
+            document.getElementById('m-gov-ch').value = 25;
             document.getElementById('m-gov-power').value = 0;
             document.getElementById('m-gov-kp').value = 0;
             document.getElementById('m-gov-clickable').value = 'true';
@@ -342,7 +352,7 @@ Updated     : 2026-12-22
             const payload = {
                 id: document.getElementById('m-gov-id').value.trim(),
                 name: document.getElementById('m-gov-name').value.trim(),
-                ch: 25,
+                ch: document.getElementById('m-gov-ch').value,
                 power: document.getElementById('m-gov-power').value,
                 kp: document.getElementById('m-gov-kp').value,
                 clickable: document.getElementById('m-gov-clickable').value === 'true'
@@ -487,7 +497,7 @@ Updated     : 2026-12-22
                 (pass4Filter === 'all' || r.status === pass4Filter) &&
                 (!kw || String(r.id).includes(kw) || (r.name && r.name.toLowerCase().includes(kw)))
             );
-            if (list.length === 0) { tbody.innerHTML = '<tr><td colspan="7">暂无匹配记录</td></tr>'; return; }
+            if (list.length === 0) { tbody.innerHTML = '<tr><td colspan="8">暂无匹配记录</td></tr>'; return; }
             const labels = {
                 'self': '<span class="status-badge status-self">✅ 仅本人</span>',
                 'pilot': '<span class="status-badge status-pilot">🤝 仅代打</span>',
@@ -497,6 +507,7 @@ Updated     : 2026-12-22
             tbody.innerHTML = list.map(r => `
                 <tr class="${r.status === 'absent' ? 'row-absent' : ''}">
                     <td>${r.id}</td><td><strong>${r.name}</strong></td>
+                    <td><span class="ch-badge">CH ${r.ch || 'N/A'}</span></td>
                     <td>${Number(r.power).toLocaleString()}</td><td>${Number(r.kp).toLocaleString()}</td>
                     <td><strong>${r.marches} 队</strong></td>
                     <td>${labels[r.status] || r.status}</td><td style="font-size:12px;color:#666;">${r.updated_at}</td>
@@ -538,11 +549,11 @@ Updated     : 2026-12-22
 
         function exportToCsv() {
             if (!adminData || !adminData.hierarchy) return alert('暂无数据可导出！');
-            const rows = [['账号类型', '所属主号ID', '当前账号ID', '玩家名称', '战力', '击杀分', '绑定农场数']];
+            const rows = [['账号类型', '所属主号ID', '当前账号ID', '玩家名称', 'CH等级', '战力', '击杀分', '绑定农场数']];
             adminData.hierarchy.forEach(item => {
                 const m = item.main, fs = item.farms || [];
-                rows.push(['主账号', m.id, m.id, `"${(m.name || '').replace(/"/g, '""')}"`, m.power || 0, m.kp || 0, fs.length]);
-                fs.forEach(f => rows.push(['农场小号', m.id, f.id, `"${(f.name || '').replace(/"/g, '""')}"`, f.power || 0, f.kp || 0, '-']));
+                rows.push(['主账号', m.id, m.id, `"${(m.name || '').replace(/"/g, '""')}"`, m.ch || 0, m.power || 0, m.kp || 0, fs.length]);
+                fs.forEach(f => rows.push(['农场小号', m.id, f.id, `"${(f.name || '').replace(/"/g, '""')}"`, f.ch || 0, f.power || 0, f.kp || 0, '-']));
             });
             const blob = new Blob(['\uFEFF' + rows.map(e => e.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
             const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ROK_Bindings_${new Date().toISOString().slice(0, 10)}.csv`;
@@ -577,38 +588,39 @@ Updated     : 2026-12-22
         function renderHierarchy(hierarchy, showAll) {
             const tbody = document.getElementById('hierarchy-body');
             document.getElementById('hierarchy-count').innerText = `(共 ${hierarchy.length} 组主号)`;
-            if (!hierarchy.length) { tbody.innerHTML = '<tr><td colspan="7">暂无匹配数据</td></tr>'; return; }
+            if (!hierarchy.length) { tbody.innerHTML = '<tr><td colspan="8">暂无匹配数据</td></tr>'; return; }
             const list = showAll ? hierarchy : hierarchy.slice(0, RENDER_LIMIT);
             const parts = [];
             list.forEach((item, idx) => {
                 const m = item.main, fs = item.farms || [];
                 const safeName = (m.name || '').replace(/'/g, "\\'");
-                parts.push(`<tr class="main-row"><td>#${idx+1}</td><td style="color:#007bff;">👑 主号</td><td>${m.id}</td><td>${m.name} ${fs.length ? `<span class="farm-count-badge">🚜 x${fs.length}</span>` : ''}</td><td>${Number(m.power).toLocaleString()}</td><td>${Number(m.kp).toLocaleString()}</td><td><button class="btn-sm-danger" onclick="deleteGovernor(${m.id}, '${safeName}')">移入回收站</button></td></tr>`);
+                parts.push(`<tr class="main-row"><td>#${idx+1}</td><td style="color:#007bff;">👑 主号</td><td>${m.id}</td><td>${m.name} ${fs.length ? `<span class="farm-count-badge">🚜 x${fs.length}</span>` : ''}</td><td><span class="ch-badge">CH ${m.ch || 'N/A'}</span></td><td>${Number(m.power).toLocaleString()}</td><td>${Number(m.kp).toLocaleString()}</td><td><button class="btn-sm-danger" onclick="deleteGovernor(${m.id}, '${safeName}')">移入回收站</button></td></tr>`);
                 fs.forEach(f => {
-                    parts.push(`<tr class="farm-row"><td></td><td class="farm-indent">└ 🚜 农场</td><td>${f.id}</td><td>${f.name}</td><td>${Number(f.power).toLocaleString()}</td><td>${Number(f.kp).toLocaleString()}${f.kp_warning ? ' <span class="kp-alert">(⚠️ KP高)</span>' : ''}</td><td><button class="btn-sm-danger" onclick="unbindFarm(${f.id})">解绑</button></td></tr>`);
+                    parts.push(`<tr class="farm-row"><td></td><td class="farm-indent">└ 🚜 农场</td><td>${f.id}</td><td>${f.name}</td><td><span class="ch-badge">CH ${f.ch || 'N/A'}</span></td><td>${Number(f.power).toLocaleString()}</td><td>${Number(f.kp).toLocaleString()}${f.kp_warning ? ' <span class="kp-alert">(⚠️ KP高)</span>' : ''}</td><td><button class="btn-sm-danger" onclick="unbindFarm(${f.id})">解绑</button></td></tr>`);
                 });
             });
-            if (!showAll && hierarchy.length > RENDER_LIMIT) parts.push(`<tr><td colspan="7" class="limit-notice">仅显示前 ${RENDER_LIMIT} 条 <button class="btn-show-all" onclick="applySearchFilter(true)">全部显示</button></td></tr>`);
+            if (!showAll && hierarchy.length > RENDER_LIMIT) parts.push(`<tr><td colspan="8" class="limit-notice">仅显示前 ${RENDER_LIMIT} 条 <button class="btn-show-all" onclick="applySearchFilter(true)">全部显示</button></td></tr>`);
             tbody.innerHTML = parts.join('');
         }
 
         function renderSimpleTable(bodyId, countId, list, showAll, emptyMsg) {
             document.getElementById(countId).innerText = `(共 ${list.length} 人)`;
             const tbody = document.getElementById(bodyId);
-            if (!list.length) { tbody.innerHTML = `<tr><td colspan="4">${emptyMsg}</td></tr>`; return; }
+            if (!list.length) { tbody.innerHTML = `<tr><td colspan="5">${emptyMsg}</td></tr>`; return; }
             const disp = showAll ? list : list.slice(0, RENDER_LIMIT);
-            const parts = disp.map(u => `<tr><td>${u.id}</td><td><strong>${u.name}</strong></td><td>${Number(u.power).toLocaleString()}</td><td>${Number(u.kp).toLocaleString()}</td></tr>`);
-            if (!showAll && list.length > RENDER_LIMIT) parts.push(`<tr><td colspan="4" class="limit-notice">仅显示前 ${RENDER_LIMIT} 条 <button class="btn-show-all" onclick="applySearchFilter(true)">全部显示</button></td></tr>`);
+            const parts = disp.map(u => `<tr><td>${u.id}</td><td><strong>${u.name}</strong></td><td><span class="ch-badge">CH ${u.ch || 'N/A'}</span></td><td>${Number(u.power).toLocaleString()}</td><td>${Number(u.kp).toLocaleString()}</td></tr>`);
+            if (!showAll && list.length > RENDER_LIMIT) parts.push(`<tr><td colspan="5" class="limit-notice">仅显示前 ${RENDER_LIMIT} 条 <button class="btn-show-all" onclick="applySearchFilter(true)">全部显示</button></td></tr>`);
             tbody.innerHTML = parts.join('');
         }
 
         function renderTrash(list) {
             document.getElementById('trash-count').innerText = `(共 ${list.length} 人)`;
             const tbody = document.getElementById('trash-body');
-            if (!list.length) { tbody.innerHTML = '<tr><td colspan="6">回收站为空</td></tr>'; return; }
+            if (!list.length) { tbody.innerHTML = '<tr><td colspan="7">回收站为空</td></tr>'; return; }
             tbody.innerHTML = list.map(t => `
                 <tr>
                     <td>${t.id}</td><td><strong>${t.name}</strong></td>
+                    <td><span class="ch-badge">CH ${t.ch || 'N/A'}</span></td>
                     <td>${Number(t.power).toLocaleString()}</td><td>${Number(t.kp).toLocaleString()}</td>
                     <td style="font-size:12px;color:#666;">${t.deleted_at}</td>
                     <td><button class="btn-sm-success" onclick="restoreGovernor(${t.id}, '${(t.name || '').replace(/'/g, "\\'")}')">♻️ 恢复</button></td>
