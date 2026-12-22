@@ -2,11 +2,11 @@
 =============================================================================
 File Name   : index.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.4 (4-Hour Time Slot Selector for Pass 4)
+Version     : 2.5 (Bilingual Portal, Removed Pass 4 Time/Slots)
 Author      : ROK Kingdom Management Team
 Updated     : 2026-12-22
-Description : Player-facing portal for searching accounts, binding farms,
-              and registering Pass 4 participation with 4h time slots.
+Description : Bilingual player-facing portal for searching accounts, binding
+              farms, and registering Pass 4 participation (marches & status).
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -19,7 +19,7 @@ Description : Player-facing portal for searching accounts, binding farms,
         body { font-family: Arial, sans-serif; margin: 0; padding: 16px; background: #f1f5f9; color: #0f172a; }
         .container { max-width: 720px; margin: 0 auto; }
         .card { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-        h1 { font-size: 22px; margin: 0 0 8px 0; text-align: center; }
+        h1 { font-size: 20px; margin: 0 0 8px 0; text-align: center; }
         .subtitle { text-align: center; color: #64748b; font-size: 13px; margin-bottom: 16px; }
         .search-row { display: flex; gap: 8px; }
         .search-row input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; }
@@ -31,21 +31,18 @@ Description : Player-facing portal for searching accounts, binding farms,
         .info-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; text-align: center; }
         .info-label { font-size: 12px; color: #64748b; }
         .info-val { font-size: 16px; font-weight: bold; margin-top: 2px; }
-        .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; margin-top: 8px; }
-        .slot-btn { padding: 9px 4px; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; }
-        .slot-btn.active { border-color: #0284c7; background: #0284c7; color: #fff; }
         label { font-size: 13px; font-weight: bold; display: block; margin-top: 12px; margin-bottom: 4px; }
         select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
         table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
         th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
         .msg { font-size: 13px; font-weight: bold; margin-top: 10px; }
-        .footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 18px; }
+        .footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 18px; line-height: 1.6; }
     </style>
 </head>
 <body>
 <div class="container">
     <div class="card">
-        <h1>⚔️ 王国账号查询与关四登记</h1>
+        <h1>⚔️ 王国账号查询与关四登记<br><span style="font-size:14px; color:#475569; font-weight:normal;">Kingdom Account Lookup & Pass 4 Registration</span></h1>
         <div class="subtitle" id="status-line">数据更新状态加载中... / Loading data status...</div>
         <div class="search-row">
             <input type="number" id="search-id" placeholder="输入 Governor ID / Enter Governor ID" onkeypress="if(event.key==='Enter') searchAccount()">
@@ -62,37 +59,29 @@ Description : Player-facing portal for searching accounts, binding farms,
                 <span class="badge">CH <span id="gov-ch"></span></span>
             </div>
             <div class="info-grid">
-                <div class="info-box"><div class="info-label">ID</div><div class="info-val" id="gov-id"></div></div>
+                <div class="info-box"><div class="info-label">账号 ID / ID</div><div class="info-val" id="gov-id"></div></div>
                 <div class="info-box"><div class="info-label">主号战力 / Power</div><div class="info-val" id="gov-power"></div></div>
                 <div class="info-box"><div class="info-label">击杀分 / Total KP</div><div class="info-val" id="gov-kp"></div></div>
-                <div class="info-box"><div class="info-label">含农场总战力</div><div class="info-val" id="total-power"></div></div>
+                <div class="info-box"><div class="info-label">含农场总战力 / Total</div><div class="info-val" id="total-power"></div></div>
             </div>
         </div>
 
-        <!-- 关四参战登记（4 小时时段多选） -->
+        <!-- 关四参战登记（无时间选项） -->
         <div class="card">
             <h3 style="margin:0 0 8px 0;">⚔️ 关四参战登记 / Pass 4 Registration</h3>
             <label>参加状态 / Attendance Status:</label>
-            <select id="p4-status" onchange="toggleSlotsVisibility()">
+            <select id="p4-status">
                 <option value="self">✅ 仅本人 / Self</option>
                 <option value="pilot">🤝 仅代打 / Pilot</option>
                 <option value="both">🔄 本人+代打 / Both</option>
                 <option value="absent">❌ 无法参加 / Cannot Attend</option>
             </select>
 
-            <label>野战部队数量 (1-7) / Number of Marches:</label>
+            <label>野战部队数量 (1-7) / Number of Marches (1-7):</label>
             <select id="p4-marches">
                 <option value="1">1</option><option value="2">2</option><option value="3">3</option>
                 <option value="4">4</option><option value="5" selected>5</option><option value="6">6</option><option value="7">7</option>
             </select>
-
-            <div id="slots-section">
-                <label>关四开启后预计可参战时段（可多选，每格 4 小时） / Est. Available Slots After Pass 4 Opens (4h each):</label>
-                <div id="p4-slots-grid" class="slots-grid"></div>
-                <div style="font-size:12px; color:#64748b; margin-top:6px;">
-                    已选累计时长 / Total selected: <strong id="p4-slots-total" style="color:#0284c7;">0</strong> 小时 (Hours)
-                </div>
-            </div>
 
             <button class="btn btn-green" style="width:100%; margin-top:14px;" onclick="savePass4()">💾 保存关四登记 / Save Pass 4 Info</button>
             <div id="p4-msg" class="msg"></div>
@@ -102,62 +91,39 @@ Description : Player-facing portal for searching accounts, binding farms,
         <div class="card">
             <h3 style="margin:0 0 8px 0;">🚜 名下农场号 / Bound Farms (<span id="farm-count">0</span>)</h3>
             <table>
-                <thead><tr><th>ID</th><th>名称</th><th>CH</th><th>战力</th><th>KP</th><th>操作</th></tr></thead>
-                <tbody id="farms-body"><tr><td colspan="6">暂无绑定农场</td></tr></tbody>
+                <thead><tr><th>ID</th><th>名称 / Name</th><th>CH</th><th>战力 / Power</th><th>KP</th><th>操作 / Action</th></tr></thead>
+                <tbody id="farms-body"><tr><td colspan="6">暂无绑定农场 / No bound farms</td></tr></tbody>
             </table>
 
-            <label style="margin-top:14px;">批量绑定农场 ID（逗号或换行分隔） / Bind Farm IDs:</label>
-            <textarea id="farm-ids-input" rows="2" placeholder="例如: 12345678, 87654321"></textarea>
+            <label style="margin-top:14px;">批量绑定农场 ID（逗号或换行分隔） / Bind Farm IDs (comma or newline separated):</label>
+            <textarea id="farm-ids-input" rows="2" placeholder="例如 / e.g.: 12345678, 87654321"></textarea>
             <button class="btn" style="width:100%; margin-top:8px;" onclick="bindFarms()">➕ 绑定农场 / Bind Farms</button>
             <div id="bind-msg" class="msg"></div>
         </div>
     </div>
 
     <div class="footer">
-        如有问题请在游戏内私信联系 <strong>PIKA 兽</strong> / DM <strong>PIKA 兽</strong> in-game
+        💬 如有任何问题，请在游戏内私信联系 <strong>PIKA 兽</strong><br>
+        For any issues or questions, please DM <strong>PIKA 兽</strong> in-game
     </div>
 </div>
 
 <script>
-const P4_SLOTS = [];
-for (let h = 0; h < 48; h += 4) P4_SLOTS.push(`${h}-${h+4}`);
-
 let currentGovId = null;
-let selectedP4Slots = new Set();
 
 function loadStatus() {
     fetch('/api/status').then(r => r.json()).then(d => {
         document.getElementById('status-line').innerText = d.is_today
-            ? `✅ 今日数据已更新 (${d.last_updated})`
-            : `📅 最近数据更新: ${d.last_updated}`;
+            ? `✅ 今日数据已更新 (${d.last_updated}) / Updated Today`
+            : `📅 最近数据更新 / Last Updated: ${d.last_updated}`;
     }).catch(() => {});
-}
-
-function renderP4SlotsGrid() {
-    const grid = document.getElementById('p4-slots-grid');
-    grid.innerHTML = P4_SLOTS.map(s => {
-        const active = selectedP4Slots.has(s);
-        return `<button type="button" class="slot-btn ${active ? 'active' : ''}" onclick="toggleP4Slot('${s}')">${s}h</button>`;
-    }).join('');
-    document.getElementById('p4-slots-total').innerText = selectedP4Slots.size * 4;
-}
-
-function toggleP4Slot(slot) {
-    if (selectedP4Slots.has(slot)) selectedP4Slots.delete(slot);
-    else selectedP4Slots.add(slot);
-    renderP4SlotsGrid();
-}
-
-function toggleSlotsVisibility() {
-    const absent = document.getElementById('p4-status').value === 'absent';
-    document.getElementById('slots-section').style.display = absent ? 'none' : 'block';
 }
 
 function searchAccount(overrideId) {
     const id = overrideId || document.getElementById('search-id').value.trim();
     const msg = document.getElementById('search-msg');
     msg.innerText = '';
-    if (!id) { msg.style.color = '#dc2626'; msg.innerText = '请输入有效的 Governor ID'; return; }
+    if (!id) { msg.style.color = '#dc2626'; msg.innerText = '请输入有效的 Governor ID / Please enter a valid Governor ID'; return; }
 
     fetch(`/api/search/${id}`).then(r => r.json()).then(data => {
         if (data.status === 'redirect') {
@@ -184,23 +150,15 @@ function searchAccount(overrideId) {
         document.getElementById('total-power').innerText = Number(data.total_power || 0).toLocaleString();
         document.getElementById('farm-count').innerText = data.farm_count || 0;
 
-        // 填充关四信息
-        selectedP4Slots = new Set();
         if (data.pass4) {
             document.getElementById('p4-status').value = data.pass4.status || 'self';
             document.getElementById('p4-marches').value = data.pass4.marches || 5;
-            if (data.pass4.slots) {
-                data.pass4.slots.split(',').map(s => s.trim()).filter(Boolean).forEach(s => selectedP4Slots.add(s));
-            }
         } else {
             document.getElementById('p4-status').value = 'self';
             document.getElementById('p4-marches').value = 5;
         }
-        toggleSlotsVisibility();
-        renderP4SlotsGrid();
         document.getElementById('p4-msg').innerText = '';
 
-        // 填充农场表格
         const tbody = document.getElementById('farms-body');
         if (!data.farms || data.farms.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6">暂无绑定农场 / No bound farms</td></tr>';
@@ -212,7 +170,7 @@ function searchAccount(overrideId) {
                     <td>CH ${f.ch || 'N/A'}</td>
                     <td>${Number(f.power || 0).toLocaleString()}</td>
                     <td>${Number(f.kp || 0).toLocaleString()}</td>
-                    <td><button class="btn btn-red" onclick="unbindFarm(${f.id})">解绑</button></td>
+                    <td><button class="btn btn-red" onclick="unbindFarm(${f.id})">解绑 / Unbind</button></td>
                 </tr>
             `).join('');
         }
@@ -227,8 +185,7 @@ function savePass4() {
     const payload = {
         gov_id: currentGovId,
         status: document.getElementById('p4-status').value,
-        marches: Number(document.getElementById('p4-marches').value),
-        slots: Array.from(selectedP4Slots)
+        marches: Number(document.getElementById('p4-marches').value)
     };
     fetch('/api/pass4/save', {
         method: 'POST',
@@ -260,7 +217,7 @@ function bindFarms() {
 }
 
 function unbindFarm(farmId) {
-    if (!confirm(`确定解绑农场 ID ${farmId} 吗？`)) return;
+    if (!confirm(`确定解绑农场 ID ${farmId} 吗？ / Unbind farm ID ${farmId}?`)) return;
     fetch('/api/unbind', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -268,10 +225,7 @@ function unbindFarm(farmId) {
     }).then(r => r.json()).then(() => searchAccount(currentGovId));
 }
 
-window.onload = function() {
-    loadStatus();
-    renderP4SlotsGrid();
-};
+window.onload = loadStatus;
 </script>
 </body>
 </html>
