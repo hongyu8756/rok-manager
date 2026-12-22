@@ -2,11 +2,12 @@
 =============================================================================
 File Name   : admin.html
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.9 (Pass 4 March Stats Tab, Attendance Filter & Fast Search)
+Version     : 2.0 (Manual Governor Add/Edit Modal, Pass 4 Stats & Fast Search)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Administrative dashboard interface for hierarchy view, unbound 
-              high-power alerts, hidden accounts, Pass 4 stats, and fast search.
+              high-power alerts, hidden accounts, manual governor edits, 
+              Pass 4 stats, CSV upload/export, and fast debounced search.
 =============================================================================
 -->
 <!DOCTYPE html>
@@ -72,6 +73,14 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             display: inline-flex;
             align-items: center;
             gap: 5px;
+        }
+
+        .btn-manual {
+            background: #6f42c1;
+        }
+
+        .btn-manual:hover {
+            background: #5a32a3;
         }
 
         .btn-upload {
@@ -241,7 +250,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             color: #666;
         }
 
-        /* 关四汇总卡片 */
         .stats-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -372,6 +380,8 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             
             <div class="header-actions">
                 <div id="update-badge" class="update-badge">📅 数据版本：加载中...</div>
+
+                <button class="btn-action btn-manual" onclick="openManualModal()">➕ 手动添加/编辑</button>
                 
                 <input type="file" id="csv-file-input" accept=".csv" style="display: none;" onchange="handleCsvUpload(this)">
                 <button id="btn-upload-csv" class="btn-action btn-upload" onclick="document.getElementById('csv-file-input').click()">📤 上传最新 CSV</button>
@@ -388,7 +398,6 @@ Description : Administrative dashboard interface for hierarchy view, unbound
                 <button class="tab-btn" onclick="switchTab('hidden', this)">隐藏账号</button>
             </div>
 
-            <!-- 搜索栏（带 250ms 防抖优化） -->
             <div class="search-box">
                 <input type="text" id="search-input" class="search-input" placeholder="🔍 搜索 ID 或名称 / Search ID or Name..." oninput="debouncedSearch()">
                 <button class="btn-clear" onclick="clearSearch()">清空</button>
@@ -505,10 +514,48 @@ Description : Administrative dashboard interface for hierarchy view, unbound
             </table>
         </div>
 
-        <!-- 底部客服提示 -->
         <div class="contact-footer">
             💬 如有任何问题，请在游戏内私信联系 <strong style="color: #0f172a;">PIKA 兽</strong><br>
             <span style="font-size: 12px; color: #94a3b8;">For any issues or questions, please DM <strong style="color: #475569;">PIKA 兽</strong> in-game</span>
+        </div>
+    </div>
+
+    <!-- 手动添加/编辑玩家弹窗 -->
+    <div id="manual-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:10000; align-items:center; justify-content:center; padding:15px;">
+        <div style="background:white; padding:22px; border-radius:8px; width:100%; max-width:420px; box-shadow:0 8px 24px rgba(0,0,0,0.2);">
+            <h3 style="margin-top:0;">➕ 手动添加 / 更新玩家信息</h3>
+            
+            <label style="font-size:13px; font-weight:bold;">Governor ID *</label>
+            <input type="number" id="m-gov-id" placeholder="如：12345678" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+
+            <label style="font-size:13px; font-weight:bold;">玩家名称 / Governor Name *</label>
+            <input type="text" id="m-gov-name" placeholder="如：PIKA 兽" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;">
+                    <label style="font-size:13px; font-weight:bold;">市政厅等级 (CH)</label>
+                    <input type="number" id="m-gov-ch" value="25" min="1" max="25" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                </div>
+                <div style="flex:1;">
+                    <label style="font-size:13px; font-weight:bold;">是否可见 (Clickable)</label>
+                    <select id="m-gov-clickable" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+                        <option value="true" selected>TRUE (正常显示)</option>
+                        <option value="false">FALSE (隐藏)</option>
+                    </select>
+                </div>
+            </div>
+
+            <label style="font-size:13px; font-weight:bold;">战力 / Power</label>
+            <input type="number" id="m-gov-power" value="0" style="width:100%; padding:10px; margin:6px 0 12px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+
+            <label style="font-size:13px; font-weight:bold;">击杀分 / Total KP</label>
+            <input type="number" id="m-gov-kp" value="0" style="width:100%; padding:10px; margin:6px 0 16px 0; box-sizing:border-box; border:1px solid #ccc; border-radius:4px;">
+
+            <div style="display:flex; gap:10px;">
+                <button onclick="submitManualGovernor()" style="flex:1; padding:10px; background:#28a745; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">💾 保存</button>
+                <button onclick="closeManualModal()" style="flex:1; padding:10px; background:#6c757d; color:white; border:none; border-radius:4px; font-weight:bold; cursor:pointer;">取消</button>
+            </div>
+            <p id="m-gov-msg" style="margin:10px 0 0 0; font-size:13px; font-weight:bold;"></p>
         </div>
     </div>
 
@@ -519,6 +566,70 @@ Description : Administrative dashboard interface for hierarchy view, unbound
         let currentTab = 'hierarchy';
         let searchTimer = null;
         const RENDER_LIMIT = 100;
+
+        function openManualModal(gov = null) {
+            document.getElementById('m-gov-msg').innerText = '';
+            if (gov) {
+                document.getElementById('m-gov-id').value = gov.id || '';
+                document.getElementById('m-gov-name').value = gov.name || '';
+                document.getElementById('m-gov-ch').value = gov.ch || 25;
+                document.getElementById('m-gov-power').value = gov.power || 0;
+                document.getElementById('m-gov-kp').value = gov.kp || 0;
+                document.getElementById('m-gov-clickable').value = 'true';
+            } else {
+                document.getElementById('m-gov-id').value = '';
+                document.getElementById('m-gov-name').value = '';
+                document.getElementById('m-gov-ch').value = 25;
+                document.getElementById('m-gov-power').value = 0;
+                document.getElementById('m-gov-kp').value = 0;
+                document.getElementById('m-gov-clickable').value = 'true';
+            }
+            document.getElementById('manual-modal').style.display = 'flex';
+        }
+
+        function closeManualModal() {
+            document.getElementById('manual-modal').style.display = 'none';
+        }
+
+        function submitManualGovernor() {
+            const msgEl = document.getElementById('m-gov-msg');
+            const payload = {
+                id: document.getElementById('m-gov-id').value.trim(),
+                name: document.getElementById('m-gov-name').value.trim(),
+                ch: document.getElementById('m-gov-ch').value,
+                power: document.getElementById('m-gov-power').value,
+                kp: document.getElementById('m-gov-kp').value,
+                clickable: document.getElementById('m-gov-clickable').value === 'true'
+            };
+
+            if (!payload.id || !payload.name) {
+                msgEl.style.color = '#dc3545';
+                msgEl.innerText = '请填写 Governor ID 和玩家名称！';
+                return;
+            }
+
+            fetch('/api/admin/governor/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert(data.msg);
+                    closeManualModal();
+                    loadAdminData();
+                    if (pass4Data) loadPass4Data();
+                } else {
+                    msgEl.style.color = '#dc3545';
+                    msgEl.innerText = data.msg;
+                }
+            })
+            .catch(err => {
+                msgEl.style.color = '#dc3545';
+                msgEl.innerText = '网络请求失败：' + err;
+            });
+        }
 
         function loadAdminData() {
             fetch('/api/admin/data')
