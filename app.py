@@ -2,12 +2,12 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 1.9 (Pass 4 March Stats & Attendance APIs)
+Version     : 2.0 (Manual Governor Add/Edit, Pass 4 Stats & CSV Upload)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Flask core server application providing REST APIs for player 
               searches, farm batch bindings/unbindings, admin CSV upload, 
-              Pass 4 march & attendance registration, and admin dashboards.
+              manual governor maintenance, Pass 4 march & attendance stats.
 =============================================================================
 """
 
@@ -234,7 +234,6 @@ def save_pass4():
     try:
         cursor = conn.cursor()
         ensure_pass4_table(cursor, is_pg)
-        p = '%s' if is_pg else '?'
 
         if is_pg:
             cursor.execute('''
@@ -329,7 +328,6 @@ def admin_pass4():
                 total_valid_marches += int(d.get('marches') or 0)
             elif st == 'absent':
                 count_absent += 1
-                # 统计总野战部队数量时忽略无法参加的玩家
 
             records.append(d)
 
@@ -435,6 +433,72 @@ def unbind_farm():
 @app.route('/admin')
 def admin():
     return render_template('admin.html')
+
+@app.route('/api/admin/governor/save', methods=['POST'])
+def save_governor_manual():
+    """管理员手动新增或更新单个玩家信息"""
+    data = request.json or {}
+    gov_id_raw = str(data.get('id', '')).strip()
+    name = str(data.get('name', '')).strip()
+    
+    if not gov_id_raw or not gov_id_raw.isdigit():
+        return jsonify({'status': 'error', 'msg': '请输入有效的数字 Governor ID！'})
+    if not name:
+        return jsonify({'status': 'error', 'msg': '玩家名称不能为空！'})
+
+    gov_id = int(gov_id_raw)
+    
+    def clean_int(val):
+        s = str(val or '0').replace(',', '').strip()
+        try:
+            return int(float(s))
+        except ValueError:
+            return 0
+
+    ch = clean_int(data.get('ch', 25))
+    power = clean_int(data.get('power', 0))
+    kp = clean_int(data.get('kp', 0))
+    clickable = 'TRUE' if data.get('clickable', True) else 'FALSE'
+
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor()
+        if is_pg:
+            cursor.execute('''
+                INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                ON CONFLICT ("Governor ID") DO UPDATE SET
+                    "Governor Name" = EXCLUDED."Governor Name",
+                    "Power" = EXCLUDED."Power",
+                    "Total KP" = EXCLUDED."Total KP",
+                    "Clickable" = EXCLUDED."Clickable",
+                    "CH" = EXCLUDED."CH",
+                    updated_at = NOW()
+            ''', (gov_id, name, power, kp, clickable, ch))
+        else:
+            cursor.execute('''
+                INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT("Governor ID") DO UPDATE SET
+                    "Governor Name" = excluded."Governor Name",
+                    "Power" = excluded."Power",
+                    "Total KP" = excluded."Total KP",
+                    "Clickable" = excluded."Clickable",
+                    "CH" = excluded."CH",
+                    updated_at = CURRENT_TIMESTAMP
+            ''', (gov_id, name, power, kp, clickable, ch))
+
+        conn.commit()
+        cursor.close()
+        return jsonify({
+            'status': 'success',
+            'msg': f'✅ 已保存玩家：{name} (ID: {gov_id})'
+        })
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'status': 'error', 'msg': f'保存失败：{str(e)}'})
+    finally:
+        release_db(conn, is_pg)
 
 @app.route('/api/admin/upload_csv', methods=['POST'])
 def upload_csv():
