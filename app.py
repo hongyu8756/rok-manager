@@ -2,12 +2,12 @@
 =============================================================================
 File Name   : app.py
 Project     : Rise of Kingdoms (ROK) Kingdom Account Management System
-Version     : 2.1 (Pass 4 4-Option Status, Hours & Manual Governor Maintenance)
+Version     : 2.3 (Soft Delete Recycle Bin, Audit Logs & Admin Password Auth)
 Author      : ROK Kingdom Management Team
 Created     : 2026-10-21
 Description : Flask core server application providing REST APIs for player 
-              searches, farm batch bindings/unbindings, admin CSV upload, 
-              manual governor maintenance, Pass 4 march & hours statistics.
+              searches, farm batch bindings/unbindings, lossless CSV upload, 
+              soft delete/restore, audit logging, and password-protected admin.
 =============================================================================
 """
 
@@ -15,6 +15,7 @@ import os
 import io
 import csv
 import sqlite3
+from functools import wraps
 from datetime import datetime, timezone, timedelta
 import psycopg2
 from psycopg2.pool import SimpleConnectionPool
@@ -24,8 +25,10 @@ from flask import Flask, render_template, request, jsonify
 app = Flask(__name__)
 
 # ---------------------------------------------------------------------------
-# 1. 建立长连接池（避免每次请求都重新连接数据库）
+# 1. 管理员密码与数据库连接池
 # ---------------------------------------------------------------------------
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', '888888')
+
 db_url = os.environ.get('DATABASE_URL')
 pg_pool = None
 
@@ -49,8 +52,8 @@ def release_db(conn, is_pg):
     elif not is_pg:
         conn.close()
 
-def ensure_pass4_table(cursor, is_pg):
-    """确保 SQLite 本地环境下也存在 pass4_stats 表及 hours 字段"""
+def ensure_tables(cursor, is_pg):
+    """确保 SQLite 本地环境下也存在所需表结构"""
     if not is_pg:
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS pass4_stats (
@@ -61,21 +64,63 @@ def ensure_pass4_table(cursor, is_pg):
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action TEXT NOT NULL,
+                target_id INTEGER NULL,
+                detail TEXT NOT NULL,
+                actor TEXT DEFAULT 'admin',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+
+def log_action(cursor, is_pg, action, target_id, detail, actor='admin'):
+    """写入操作历史日志"""
+    try:
+        if is_pg:
+            cursor.execute(
+                'INSERT INTO audit_logs (action, target_id, detail, actor, created_at) VALUES (%s, %s, %s, %s, NOW())',
+                (action, target_id, detail, actor)
+            )
+        else:
+            cursor.execute(
+                'INSERT INTO audit_logs (action, target_id, detail, actor, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)',
+                (action, target_id, detail, actor)
+            )
+    except Exception:
+        pass
+
+def require_admin(f):
+    """管理员接口密码校验装饰器"""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = request.headers.get('X-Admin-Password', '')
+        if not token or token != ADMIN_PASSWORD:
+            return jsonify({'status': 'unauthorized', 'msg': '管理员密码错误或未登录 / Unauthorized'}), 401
+        return f(*args, **kwargs)
+    return decorated
+
+def format_dt(val):
+    if not val:
+        return '-'
+    tz_8 = timezone(timedelta(hours=8))
+    dt = datetime.fromisoformat(val.replace('Z', '+00:00')) if isinstance(val, str) else val
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(tz_8).strftime('%Y-%m-%d %H:%M')
 
 def get_latest_update_info(cursor):
     """查询 governors 表最新更新时间戳并判断是否为今日 (UTC+8)"""
     last_updated_str = "未知 / Unknown"
     is_today = False
     try:
-        cursor.execute('SELECT MAX(updated_at) AS latest FROM governors')
+        cursor.execute('SELECT MAX(updated_at) AS latest FROM governors WHERE COALESCE(is_deleted, FALSE) = FALSE')
         latest_row = cursor.fetchone()
         if latest_row and latest_row['latest']:
             latest_val = latest_row['latest']
             tz_8 = timezone(timedelta(hours=8))
-            if isinstance(latest_val, str):
-                dt = datetime.fromisoformat(latest_val.replace('Z', '+00:00'))
-            else:
-                dt = latest_val
+            dt = datetime.fromisoformat(latest_val.replace('Z', '+00:00')) if isinstance(latest_val, str) else latest_val
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             dt_local = dt.astimezone(tz_8)
@@ -87,7 +132,7 @@ def get_latest_update_info(cursor):
     return last_updated_str, is_today
 
 # ---------------------------------------------------------------------------
-# 路由与 API
+# 前台公开路由与 API
 # ---------------------------------------------------------------------------
 @app.route('/')
 def index():
@@ -95,16 +140,12 @@ def index():
 
 @app.route('/api/status')
 def api_status():
-    """供前台页面打开时立即获取最新数据更新日期"""
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
         last_updated_str, is_today = get_latest_update_info(cursor)
         cursor.close()
-        return jsonify({
-            'last_updated': last_updated_str,
-            'is_today': is_today
-        })
+        return jsonify({'last_updated': last_updated_str, 'is_today': is_today})
     finally:
         release_db(conn, is_pg)
 
@@ -113,74 +154,59 @@ def search_gov(gov_id):
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
-        ensure_pass4_table(cursor, is_pg)
-        placeholder = '%s' if is_pg else '?'
+        ensure_tables(cursor, is_pg)
+        p = '%s' if is_pg else '?'
 
-        # 1. 检查是否为农场号
-        query_farm = f'SELECT main_id FROM bindings WHERE farm_id = {placeholder}'
-        cursor.execute(query_farm, (gov_id,))
+        # 1. 检查是否为农场号（仅在未删除状态下生效）
+        cursor.execute(f'''
+            SELECT b.main_id FROM bindings b
+            JOIN governors g ON b.farm_id = g."Governor ID"
+            WHERE b.farm_id = {p} AND COALESCE(g.is_deleted, FALSE) = FALSE
+        ''', (gov_id,))
         farm_check = cursor.fetchone()
-        
         if farm_check:
-            farm_dict = dict(farm_check)
             return jsonify({
-                'status': 'redirect', 
-                'main_id': farm_dict['main_id'], 
+                'status': 'redirect',
+                'main_id': dict(farm_check)['main_id'],
                 'msg': 'Farm account detected, redirected to main. / 该账号为农场号，已自动跳转至主账号。'
             })
 
-        # 2. 查询主账号
-        query_main = f'''
-            SELECT "Governor ID" AS id, 
-                   "Governor Name" AS name, 
-                   "Power" AS power, 
-                   "Total KP" AS kp,
-                   "CH" AS ch
-            FROM governors WHERE "Governor ID" = {placeholder}
-        '''
-        cursor.execute(query_main, (gov_id,))
+        # 2. 查询主账号（过滤回收站玩家）
+        cursor.execute(f'''
+            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch
+            FROM governors
+            WHERE "Governor ID" = {p} AND COALESCE(is_deleted, FALSE) = FALSE
+        ''', (gov_id,))
         gov_row = cursor.fetchone()
-        
         if not gov_row:
             return jsonify({'status': 'error', 'msg': 'ID not found in database. / 未查找到该账号 ID，请检查。'})
 
         gov = dict(gov_row)
 
-        # 3. 查询该主账号是否已登记关四统计
+        # 3. 查询关四登记
         pass4_info = None
         try:
             cursor.execute(
-                f'SELECT marches, status, COALESCE(hours, 0) AS hours, updated_at FROM pass4_stats WHERE gov_id = {placeholder}',
+                f'SELECT marches, status, COALESCE(hours, 0) AS hours, updated_at FROM pass4_stats WHERE gov_id = {p}',
                 (gov_id,)
             )
             p4_row = cursor.fetchone()
             if p4_row:
                 p4_dict = dict(p4_row)
                 p4_dict['hours'] = float(p4_dict.get('hours') or 0)
-                u_val = p4_dict.get('updated_at')
-                if u_val:
-                    tz_8 = timezone(timedelta(hours=8))
-                    dt = datetime.fromisoformat(u_val.replace('Z', '+00:00')) if isinstance(u_val, str) else u_val
-                    if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
-                    p4_dict['updated_at'] = dt.astimezone(tz_8).strftime('%Y-%m-%d %H:%M')
+                p4_dict['updated_at'] = format_dt(p4_dict.get('updated_at'))
                 pass4_info = p4_dict
         except Exception:
             pass
 
-        # 4. 查询名下农场号
-        query_farms = f'''
-            SELECT g."Governor ID" AS id, 
-                   g."Governor Name" AS name, 
-                   g."Power" AS power, 
-                   g."Total KP" AS kp,
-                   g."CH" AS ch
-            FROM bindings b 
-            JOIN governors g ON b.farm_id = g."Governor ID" 
-            WHERE b.main_id = {placeholder} 
+        # 4. 查询名下农场号（过滤回收站玩家）
+        cursor.execute(f'''
+            SELECT g."Governor ID" AS id, g."Governor Name" AS name, g."Power" AS power, g."Total KP" AS kp, g."CH" AS ch
+            FROM bindings b
+            JOIN governors g ON b.farm_id = g."Governor ID"
+            WHERE b.main_id = {p} AND COALESCE(g.is_deleted, FALSE) = FALSE
             ORDER BY g."Power" DESC
-        '''
-        cursor.execute(query_farms, (gov_id,))
+        ''', (gov_id,))
         farms_rows = cursor.fetchall() or []
 
         farms_list = []
@@ -197,7 +223,6 @@ def search_gov(gov_id):
             farms_list.append(f_dict)
 
         total_power = (gov.get('power') or 0) + farms_power_sum
-
         cursor.close()
         return jsonify({
             'status': 'success',
@@ -213,7 +238,6 @@ def search_gov(gov_id):
 
 @app.route('/api/pass4/save', methods=['POST'])
 def save_pass4():
-    """保存或更新玩家的关四野战部队数量、参加状态（4选1）及可参战小时数"""
     data = request.json or {}
     gov_id = data.get('gov_id')
     marches = data.get('marches')
@@ -222,29 +246,25 @@ def save_pass4():
 
     if not gov_id:
         return jsonify({'status': 'error', 'msg': '缺少玩家 ID / Missing Governor ID'})
-
     if status not in ('self', 'pilot', 'both', 'absent'):
         return jsonify({'status': 'error', 'msg': '请选择有效的参加状态 / Invalid status'})
 
     try:
         marches_int = int(marches)
         if marches_int < 1 or marches_int > 7:
-            return jsonify({'status': 'error', 'msg': '野战部队数量必须在 1 到 7 之间 / Marches must be 1-7'})
+            return jsonify({'status': 'error', 'msg': '野战部队数量必须在 1 到 7 之间'})
     except (ValueError, TypeError):
         return jsonify({'status': 'error', 'msg': '请输入有效的部队数量 (1-7)'})
 
     try:
-        hours_val = float(hours_raw or 0)
-        if hours_val < 0:
-            hours_val = 0
+        hours_val = max(0.0, float(hours_raw or 0))
     except (ValueError, TypeError):
-        hours_val = 0
+        hours_val = 0.0
 
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor()
-        ensure_pass4_table(cursor, is_pg)
-
+        ensure_tables(cursor, is_pg)
         if is_pg:
             cursor.execute('''
                 INSERT INTO pass4_stats (gov_id, marches, status, hours, updated_at)
@@ -266,6 +286,7 @@ def save_pass4():
                     updated_at = CURRENT_TIMESTAMP
             ''', (int(gov_id), marches_int, status, hours_val))
 
+        log_action(cursor, is_pg, '关四登记', int(gov_id), f'部队:{marches_int}队, 状态:{status}, 时长:{hours_val}h', actor='player')
         conn.commit()
         cursor.close()
         return jsonify({'status': 'success', 'msg': '✅ 关四信息已保存！ / Pass 4 info saved!'})
@@ -275,13 +296,110 @@ def save_pass4():
     finally:
         release_db(conn, is_pg)
 
-@app.route('/api/admin/pass4')
-def admin_pass4():
-    """管理员后台获取关四统计列表、有效总部队数（忽略无法参加）及可参战时长"""
+@app.route('/api/bind', methods=['POST'])
+def bind_farm():
+    data = request.json or {}
+    main_id = data.get('main_id')
+    farm_ids = data.get('farm_ids', [])
+    if not farm_ids and data.get('farm_id'):
+        farm_ids = [data.get('farm_id')]
+    if not farm_ids:
+        return jsonify({'status': 'error', 'msg': 'No farm IDs provided! / 未提供任何待绑定的小号 ID！'})
+
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
-        ensure_pass4_table(cursor, is_pg)
+        ensure_tables(cursor, is_pg)
+        p = '%s' if is_pg else '?'
+        bound_success = []
+        errors = []
+
+        for farm_id in farm_ids:
+            try:
+                farm_id = int(farm_id)
+            except ValueError:
+                errors.append(f'ID {farm_id}: ID 格式不正确！')
+                continue
+
+            if int(main_id) == farm_id:
+                errors.append(f'ID {farm_id}: 不能绑定自己！')
+                continue
+
+            cursor.execute(f'SELECT "Governor Name" FROM governors WHERE "Governor ID" = {p} AND COALESCE(is_deleted, FALSE) = FALSE', (farm_id,))
+            if not cursor.fetchone():
+                errors.append(f'ID {farm_id}: 账号不存在！')
+                continue
+
+            cursor.execute(f'SELECT 1 FROM bindings WHERE farm_id = {p}', (farm_id,))
+            if cursor.fetchone():
+                errors.append(f'ID {farm_id}: 已被其他账号绑定！')
+                continue
+
+            cursor.execute(f'SELECT 1 FROM bindings WHERE main_id = {p}', (farm_id,))
+            if cursor.fetchone():
+                errors.append(f'ID {farm_id}: 该账号已是主账号且绑定了农场！')
+                continue
+
+            cursor.execute(f'INSERT INTO bindings (main_id, farm_id, bind_date) VALUES ({p}, {p}, CURRENT_TIMESTAMP)', (main_id, farm_id))
+            bound_success.append(farm_id)
+
+        if bound_success:
+            log_action(cursor, is_pg, '绑定农场', int(main_id), f'主号 {main_id} 绑定农场: {bound_success}', actor='player')
+        conn.commit()
+        cursor.close()
+
+        if errors and not bound_success:
+            return jsonify({'status': 'error', 'msg': '<br>'.join(errors)})
+        elif errors and bound_success:
+            return jsonify({'status': 'warning', 'msg': '部分绑定成功！<br>失败原因：<br>' + '<br>'.join(errors)})
+        return jsonify({'status': 'success', 'msg': f'成功绑定 {len(bound_success)} 个农场账号！ / Successfully bound!'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'msg': 'Failed / 绑定失败：' + str(e)})
+    finally:
+        release_db(conn, is_pg)
+
+@app.route('/api/unbind', methods=['POST'])
+def unbind_farm():
+    data = request.json or {}
+    farm_id = data.get('farm_id')
+    actor = 'admin' if request.headers.get('X-Admin-Password') == ADMIN_PASSWORD else 'player'
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor()
+        ensure_tables(cursor, is_pg)
+        p = '%s' if is_pg else '?'
+        cursor.execute(f'DELETE FROM bindings WHERE farm_id = {p}', (farm_id,))
+        log_action(cursor, is_pg, '解绑农场', int(farm_id) if farm_id else None, f'解绑农场 ID: {farm_id}', actor=actor)
+        conn.commit()
+        cursor.close()
+        return jsonify({'status': 'success', 'msg': 'Unbound successfully! / 解绑成功！'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'msg': 'Failed / 解绑失败：' + str(e)})
+    finally:
+        release_db(conn, is_pg)
+
+# ---------------------------------------------------------------------------
+# 管理员路由与受密码保护的 API
+# ---------------------------------------------------------------------------
+@app.route('/admin')
+def admin():
+    return render_template('admin.html')
+
+@app.route('/api/admin/login', methods=['POST'])
+def admin_login():
+    data = request.json or {}
+    pwd = str(data.get('password', ''))
+    if pwd and pwd == ADMIN_PASSWORD:
+        return jsonify({'status': 'success', 'msg': '登录成功'})
+    return jsonify({'status': 'error', 'msg': '密码错误，请重试！'}), 401
+
+@app.route('/api/admin/pass4')
+@require_admin
+def admin_pass4():
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        ensure_tables(cursor, is_pg)
 
         cursor.execute('''
             SELECT p.gov_id AS id,
@@ -295,6 +413,7 @@ def admin_pass4():
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
+            WHERE COALESCE(g.is_deleted, FALSE) = FALSE
             ORDER BY g."Power" DESC NULLS LAST, p.updated_at DESC
         ''' if is_pg else '''
             SELECT p.gov_id AS id,
@@ -308,29 +427,19 @@ def admin_pass4():
                    p.updated_at
             FROM pass4_stats p
             LEFT JOIN governors g ON p.gov_id = g."Governor ID"
+            WHERE COALESCE(g.is_deleted, 0) = 0
             ORDER BY g."Power" DESC, p.updated_at DESC
         ''')
         rows = cursor.fetchall() or []
 
-        tz_8 = timezone(timedelta(hours=8))
         records = []
         total_valid_marches = 0
-        count_self = 0
-        count_pilot = 0
-        count_both = 0
-        count_absent = 0
+        count_self = count_pilot = count_both = count_absent = 0
 
         for r in rows:
             d = dict(r)
             d['hours'] = float(d.get('hours') or 0)
-            u_val = d.get('updated_at')
-            if u_val:
-                dt = datetime.fromisoformat(u_val.replace('Z', '+00:00')) if isinstance(u_val, str) else u_val
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=timezone.utc)
-                d['updated_at'] = dt.astimezone(tz_8).strftime('%Y-%m-%d %H:%M')
-            else:
-                d['updated_at'] = '-'
+            d['updated_at'] = format_dt(d.get('updated_at'))
 
             st = d.get('status')
             if st == 'self':
@@ -362,113 +471,21 @@ def admin_pass4():
     finally:
         release_db(conn, is_pg)
 
-@app.route('/api/bind', methods=['POST'])
-def bind_farm():
-    data = request.json or {}
-    main_id = data.get('main_id')
-    farm_ids = data.get('farm_ids', [])
-    
-    if not farm_ids and data.get('farm_id'):
-        farm_ids = [data.get('farm_id')]
-
-    if not farm_ids:
-        return jsonify({'status': 'error', 'msg': 'No farm IDs provided! / 未提供任何待绑定的小号 ID！'})
-
-    conn, is_pg = get_db()
-    try:
-        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
-        p = '%s' if is_pg else '?'
-
-        bound_success = []
-        errors = []
-
-        for farm_id in farm_ids:
-            try:
-                farm_id = int(farm_id)
-            except ValueError:
-                errors.append(f'ID {farm_id}: Invalid ID format! / ID 格式不正确！')
-                continue
-
-            if int(main_id) == farm_id:
-                errors.append(f'ID {farm_id}: Cannot bind yourself! / 不能绑定自己！')
-                continue
-
-            cursor.execute(f'SELECT "Governor Name" FROM governors WHERE "Governor ID" = {p}', (farm_id,))
-            farm_info = cursor.fetchone()
-            if not farm_info:
-                errors.append(f'ID {farm_id}: ID not found! / 账号不存在！')
-                continue
-
-            cursor.execute(f'SELECT 1 FROM bindings WHERE farm_id = {p}', (farm_id,))
-            if cursor.fetchone():
-                errors.append(f'ID {farm_id}: Already bound to another main! / 已被其他账号绑定！')
-                continue
-
-            cursor.execute(f'SELECT 1 FROM bindings WHERE main_id = {p}', (farm_id,))
-            if cursor.fetchone():
-                errors.append(f'ID {farm_id}: Already a Main Account! / 该账号已是主账号且绑定了农场！')
-                continue
-
-            cursor.execute(
-                f'INSERT INTO bindings (main_id, farm_id, bind_date) VALUES ({p}, {p}, CURRENT_TIMESTAMP)', 
-                (main_id, farm_id)
-            )
-            bound_success.append(farm_id)
-
-        conn.commit()
-        cursor.close()
-
-        if errors and not bound_success:
-            return jsonify({'status': 'error', 'msg': '<br>'.join(errors)})
-        elif errors and bound_success:
-            return jsonify({'status': 'warning', 'msg': f'部分绑定成功！<br>失败原因：<br>' + '<br>'.join(errors)})
-        
-        return jsonify({'status': 'success', 'msg': f'成功绑定 {len(bound_success)} 个农场账号！ / Successfully bound!'})
-
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': 'Failed / 绑定失败：' + str(e)})
-    finally:
-        release_db(conn, is_pg)
-
-@app.route('/api/unbind', methods=['POST'])
-def unbind_farm():
-    data = request.json or {}
-    farm_id = data.get('farm_id')
-    conn, is_pg = get_db()
-    try:
-        cursor = conn.cursor()
-        p = '%s' if is_pg else '?'
-        cursor.execute(f'DELETE FROM bindings WHERE farm_id = {p}', (farm_id,))
-        conn.commit()
-        cursor.close()
-        return jsonify({'status': 'success', 'msg': 'Unbound successfully! / 解绑成功！'})
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': 'Failed / 解绑失败：' + str(e)})
-    finally:
-        release_db(conn, is_pg)
-
-@app.route('/admin')
-def admin():
-    return render_template('admin.html')
-
 @app.route('/api/admin/governor/save', methods=['POST'])
+@require_admin
 def save_governor_manual():
-    """管理员手动新增或更新单个玩家信息"""
     data = request.json or {}
     gov_id_raw = str(data.get('id', '')).strip()
     name = str(data.get('name', '')).strip()
-    
     if not gov_id_raw or not gov_id_raw.isdigit():
         return jsonify({'status': 'error', 'msg': '请输入有效的数字 Governor ID！'})
     if not name:
         return jsonify({'status': 'error', 'msg': '玩家名称不能为空！'})
 
     gov_id = int(gov_id_raw)
-    
     def clean_int(val):
-        s = str(val or '0').replace(',', '').strip()
         try:
-            return int(float(s))
+            return int(float(str(val or '0').replace(',', '').strip()))
         except ValueError:
             return 0
 
@@ -480,51 +497,142 @@ def save_governor_manual():
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor()
+        ensure_tables(cursor, is_pg)
         if is_pg:
             cursor.execute('''
-                INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at, is_deleted, deleted_at)
+                VALUES (%s, %s, %s, %s, %s, %s, NOW(), FALSE, NULL)
                 ON CONFLICT ("Governor ID") DO UPDATE SET
                     "Governor Name" = EXCLUDED."Governor Name",
                     "Power" = EXCLUDED."Power",
                     "Total KP" = EXCLUDED."Total KP",
                     "Clickable" = EXCLUDED."Clickable",
                     "CH" = EXCLUDED."CH",
-                    updated_at = NOW()
+                    updated_at = NOW(),
+                    is_deleted = FALSE,
+                    deleted_at = NULL
             ''', (gov_id, name, power, kp, clickable, ch))
         else:
             cursor.execute('''
-                INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at, is_deleted, deleted_at)
+                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0, NULL)
                 ON CONFLICT("Governor ID") DO UPDATE SET
                     "Governor Name" = excluded."Governor Name",
                     "Power" = excluded."Power",
                     "Total KP" = excluded."Total KP",
                     "Clickable" = excluded."Clickable",
                     "CH" = excluded."CH",
-                    updated_at = CURRENT_TIMESTAMP
+                    updated_at = CURRENT_TIMESTAMP,
+                    is_deleted = 0,
+                    deleted_at = NULL
             ''', (gov_id, name, power, kp, clickable, ch))
 
+        log_action(cursor, is_pg, '手动保存玩家', gov_id, f'名称:{name}, CH:{ch}, 战力:{power:,}, KP:{kp:,}', actor='admin')
         conn.commit()
         cursor.close()
-        return jsonify({
-            'status': 'success',
-            'msg': f'✅ 已保存玩家：{name} (ID: {gov_id})'
-        })
+        return jsonify({'status': 'success', 'msg': f'✅ 已保存玩家：{name} (ID: {gov_id})'})
     except Exception as e:
         conn.rollback()
         return jsonify({'status': 'error', 'msg': f'保存失败：{str(e)}'})
     finally:
         release_db(conn, is_pg)
 
+@app.route('/api/admin/governor/delete', methods=['POST'])
+@require_admin
+def delete_governor():
+    """软删除：移入回收站，可随时恢复"""
+    data = request.json or {}
+    gov_id_raw = str(data.get('id', '')).strip()
+    if not gov_id_raw or not gov_id_raw.isdigit():
+        return jsonify({'status': 'error', 'msg': '无效的玩家 ID'})
+
+    gov_id = int(gov_id_raw)
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        ensure_tables(cursor, is_pg)
+        p = '%s' if is_pg else '?'
+        cursor.execute(f'SELECT "Governor Name" AS name FROM governors WHERE "Governor ID" = {p}', (gov_id,))
+        row = cursor.fetchone()
+        g_name = dict(row)['name'] if row else str(gov_id)
+
+        if is_pg:
+            cursor.execute('UPDATE governors SET is_deleted = TRUE, deleted_at = NOW() WHERE "Governor ID" = %s', (gov_id,))
+        else:
+            cursor.execute('UPDATE governors SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP WHERE "Governor ID" = ?', (gov_id,))
+
+        log_action(cursor, is_pg, '移入回收站', gov_id, f'软删除玩家: {g_name} (ID: {gov_id})', actor='admin')
+        conn.commit()
+        cursor.close()
+        return jsonify({'status': 'success', 'msg': f'🗑️ 已将 {g_name} 移入回收站（随时可在回收站恢复）'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'status': 'error', 'msg': f'操作失败：{str(e)}'})
+    finally:
+        release_db(conn, is_pg)
+
+@app.route('/api/admin/governor/restore', methods=['POST'])
+@require_admin
+def restore_governor():
+    """从回收站一键恢复玩家"""
+    data = request.json or {}
+    gov_id_raw = str(data.get('id', '')).strip()
+    if not gov_id_raw or not gov_id_raw.isdigit():
+        return jsonify({'status': 'error', 'msg': '无效的玩家 ID'})
+
+    gov_id = int(gov_id_raw)
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        ensure_tables(cursor, is_pg)
+        p = '%s' if is_pg else '?'
+        cursor.execute(f'SELECT "Governor Name" AS name FROM governors WHERE "Governor ID" = {p}', (gov_id,))
+        row = cursor.fetchone()
+        g_name = dict(row)['name'] if row else str(gov_id)
+
+        if is_pg:
+            cursor.execute('UPDATE governors SET is_deleted = FALSE, deleted_at = NULL WHERE "Governor ID" = %s', (gov_id,))
+        else:
+            cursor.execute('UPDATE governors SET is_deleted = 0, deleted_at = NULL WHERE "Governor ID" = ?', (gov_id,))
+
+        log_action(cursor, is_pg, '恢复玩家', gov_id, f'从回收站恢复玩家: {g_name} (ID: {gov_id})', actor='admin')
+        conn.commit()
+        cursor.close()
+        return jsonify({'status': 'success', 'msg': f'♻️ 已成功恢复玩家：{g_name} (ID: {gov_id})'})
+    except Exception as e:
+        conn.rollback()
+        return jsonify({'status': 'error', 'msg': f'恢复失败：{str(e)}'})
+    finally:
+        release_db(conn, is_pg)
+
+@app.route('/api/admin/logs')
+@require_admin
+def admin_logs():
+    """获取最近 200 条操作历史日志"""
+    conn, is_pg = get_db()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        ensure_tables(cursor, is_pg)
+        cursor.execute('SELECT id, action, target_id, detail, actor, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 200')
+        rows = cursor.fetchall() or []
+        logs = []
+        for r in rows:
+            d = dict(r)
+            d['created_at'] = format_dt(d.get('created_at'))
+            logs.append(d)
+        cursor.close()
+        return jsonify({'logs': logs})
+    finally:
+        release_db(conn, is_pg)
+
 @app.route('/api/admin/upload_csv', methods=['POST'])
+@require_admin
 def upload_csv():
     if 'file' not in request.files:
-        return jsonify({'status': 'error', 'msg': '未找到上传的文件 / No file uploaded'})
-    
+        return jsonify({'status': 'error', 'msg': '未找到上传的文件'})
     file = request.files['file']
     if not file.filename.endswith('.csv'):
-        return jsonify({'status': 'error', 'msg': '请上传 .csv 格式的文件 / Please upload a CSV file'})
+        return jsonify({'status': 'error', 'msg': '请上传 .csv 格式的文件'})
 
     try:
         raw_bytes = file.read()
@@ -542,22 +650,19 @@ def upload_csv():
             gov_id_raw = str(row.get('Governor ID', '')).strip()
             if not gov_id_raw or not gov_id_raw.isdigit():
                 continue
-            gov_id = int(gov_id_raw)
-            name = str(row.get('Governor Name', '')).strip()
-            
             def clean_int(val):
-                s = str(val or '0').replace(',', '').strip()
                 try:
-                    return int(float(s))
+                    return int(float(str(val or '0').replace(',', '').strip()))
                 except ValueError:
                     return 0
-
-            power = clean_int(row.get('Power'))
-            kp = clean_int(row.get('Total KP'))
-            ch = clean_int(row.get('CH'))
-            clickable = str(row.get('Clickable', 'TRUE')).strip() or 'TRUE'
-
-            rows_to_insert.append((gov_id, name, power, kp, clickable, ch))
+            rows_to_insert.append((
+                int(gov_id_raw),
+                str(row.get('Governor Name', '')).strip(),
+                clean_int(row.get('Power')),
+                clean_int(row.get('Total KP')),
+                str(row.get('Clickable', 'TRUE')).strip() or 'TRUE',
+                clean_int(row.get('CH'))
+            ))
 
         if not rows_to_insert:
             return jsonify({'status': 'error', 'msg': 'CSV 中没有解析到有效玩家数据！'})
@@ -565,61 +670,69 @@ def upload_csv():
         conn, is_pg = get_db()
         try:
             cursor = conn.cursor()
+            ensure_tables(cursor, is_pg)
             if is_pg:
-                cursor.execute('TRUNCATE TABLE governors;')
                 insert_sql = '''
                     INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
                     VALUES %s
+                    ON CONFLICT ("Governor ID") DO UPDATE SET
+                        "Governor Name" = EXCLUDED."Governor Name",
+                        "Power" = EXCLUDED."Power",
+                        "Total KP" = EXCLUDED."Total KP",
+                        "Clickable" = EXCLUDED."Clickable",
+                        "CH" = EXCLUDED."CH",
+                        updated_at = NOW()
                 '''
-                execute_values(
-                    cursor, 
-                    insert_sql, 
-                    rows_to_insert, 
-                    template='(%s, %s, %s, %s, %s, %s, NOW())'
-                )
+                execute_values(cursor, insert_sql, rows_to_insert, template='(%s, %s, %s, %s, %s, %s, NOW())')
             else:
-                cursor.execute('DELETE FROM governors;')
                 cursor.executemany('''
                     INSERT INTO governors ("Governor ID", "Governor Name", "Power", "Total KP", "Clickable", "CH", updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT("Governor ID") DO UPDATE SET
+                        "Governor Name" = excluded."Governor Name",
+                        "Power" = excluded."Power",
+                        "Total KP" = excluded."Total KP",
+                        "Clickable" = excluded."Clickable",
+                        "CH" = excluded."CH",
+                        updated_at = CURRENT_TIMESTAMP
                 ''', rows_to_insert)
-            
+
+            log_action(cursor, is_pg, '上传 CSV', None, f'无损合并导入文件 {file.filename}，共 {len(rows_to_insert)} 条记录', actor='admin')
             conn.commit()
             cursor.close()
-            return jsonify({
-                'status': 'success', 
-                'msg': f'✅ 成功导入 {len(rows_to_insert)} 条最新玩家数据！绑定关系与关四登记已完整保留。'
-            })
+            return jsonify({'status': 'success', 'msg': f'✅ 成功合并更新 {len(rows_to_insert)} 条玩家数据！'})
         except Exception as db_err:
             conn.rollback()
             return jsonify({'status': 'error', 'msg': f'数据库写入失败：{str(db_err)}'})
         finally:
             release_db(conn, is_pg)
-
     except Exception as e:
         return jsonify({'status': 'error', 'msg': f'文件解析异常：{str(e)}'})
 
 @app.route('/api/admin/data')
+@require_admin
 def admin_data():
     conn, is_pg = get_db()
     try:
         cursor = conn.cursor(cursor_factory=RealDictCursor) if is_pg else conn.cursor()
+        ensure_tables(cursor, is_pg)
 
         last_updated_str, is_today = get_latest_update_info(cursor)
 
         cursor.execute('''
-            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch 
-            FROM governors 
-            WHERE "Clickable" = 'FALSE' OR "Clickable" = '0' 
+            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch
+            FROM governors
+            WHERE COALESCE(is_deleted, FALSE) = FALSE AND ("Clickable" = 'FALSE' OR "Clickable" = '0')
             ORDER BY "Power" DESC
         ''')
         hidden = [dict(r) for r in cursor.fetchall() or []]
 
         cursor.execute('''
-            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch 
-            FROM governors 
-            WHERE ("Clickable" = 'TRUE' OR "Clickable" = '1' OR "Clickable" IS NULL) 
-            AND "Power" >= 30000000 
+            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch
+            FROM governors
+            WHERE COALESCE(is_deleted, FALSE) = FALSE
+            AND ("Clickable" = 'TRUE' OR "Clickable" = '1' OR "Clickable" IS NULL)
+            AND "Power" >= 30000000
             AND "Governor ID" NOT IN (SELECT main_id FROM bindings)
             AND "Governor ID" NOT IN (SELECT farm_id FROM bindings)
             ORDER BY "Power" DESC
@@ -627,51 +740,72 @@ def admin_data():
         unbound_high = [dict(r) for r in cursor.fetchall() or []]
 
         cursor.execute('''
-            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch 
-            FROM governors 
-            WHERE ("Clickable" = 'TRUE' OR "Clickable" = '1' OR "Clickable" IS NULL) 
+            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch
+            FROM governors
+            WHERE COALESCE(is_deleted, FALSE) = FALSE
+            AND ("Clickable" = 'TRUE' OR "Clickable" = '1' OR "Clickable" IS NULL)
+            AND "Power" >= 30000000
+            AND "Governor ID" NOT IN (SELECT gov_id FROM pass4_stats)
+            AND "Governor ID" NOT IN (SELECT farm_id FROM bindings)
+            ORDER BY "Power" DESC
+        ''')
+        unregistered_pass4_high = [dict(r) for r in cursor.fetchall() or []]
+
+        cursor.execute('''
+            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch, deleted_at
+            FROM governors
+            WHERE COALESCE(is_deleted, FALSE) = TRUE
+            ORDER BY deleted_at DESC
+        ''')
+        trash_raw = cursor.fetchall() or []
+        trash = []
+        for t in trash_raw:
+            td = dict(t)
+            td['deleted_at'] = format_dt(td.get('deleted_at'))
+            trash.append(td)
+
+        cursor.execute('''
+            SELECT "Governor ID" AS id, "Governor Name" AS name, "Power" AS power, "Total KP" AS kp, "CH" AS ch
+            FROM governors
+            WHERE COALESCE(is_deleted, FALSE) = FALSE
+            AND ("Clickable" = 'TRUE' OR "Clickable" = '1' OR "Clickable" IS NULL)
             AND "Governor ID" NOT IN (SELECT farm_id FROM bindings)
             ORDER BY "Power" DESC
         ''')
         mains = [dict(r) for r in cursor.fetchall() or []]
 
         cursor.execute('''
-            SELECT b.main_id, g."Governor ID" AS id, g."Governor Name" AS name, g."Power" AS power, g."Total KP" AS kp, g."CH" AS ch 
-            FROM bindings b 
-            JOIN governors g ON b.farm_id = g."Governor ID" 
-            WHERE (g."Clickable" = 'TRUE' OR g."Clickable" = '1' OR g."Clickable" IS NULL)
+            SELECT b.main_id, g."Governor ID" AS id, g."Governor Name" AS name, g."Power" AS power, g."Total KP" AS kp, g."CH" AS ch
+            FROM bindings b
+            JOIN governors g ON b.farm_id = g."Governor ID"
+            WHERE COALESCE(g.is_deleted, FALSE) = FALSE
+            AND (g."Clickable" = 'TRUE' OR g."Clickable" = '1' OR g."Clickable" IS NULL)
             ORDER BY g."Power" DESC
         ''')
         all_farms = [dict(r) for r in cursor.fetchall() or []]
 
         farms_by_main = {}
         for f in all_farms:
-            m_id = f['main_id']
-            if m_id not in farms_by_main:
-                farms_by_main[m_id] = []
-            farms_by_main[m_id].append(f)
+            farms_by_main.setdefault(f['main_id'], []).append(f)
 
         hierarchy = []
         for m in mains:
-            m_id = m['id']
-            farms = farms_by_main.get(m_id, [])
+            farms = farms_by_main.get(m['id'], [])
             farms_processed = []
             for f in farms:
-                f_copy = dict(f)
-                f_copy['kp_warning'] = f_copy['kp'] > m['kp']
-                farms_processed.append(f_copy)
-
-            hierarchy.append({
-                'main': m,
-                'farms': farms_processed
-            })
+                fc = dict(f)
+                fc['kp_warning'] = fc['kp'] > m['kp']
+                farms_processed.append(fc)
+            hierarchy.append({'main': m, 'farms': farms_processed})
 
         cursor.close()
         return jsonify({
             'last_updated': last_updated_str,
             'is_today': is_today,
-            'hidden': hidden, 
-            'unbound_high': unbound_high, 
+            'hidden': hidden,
+            'unbound_high': unbound_high,
+            'unregistered_pass4_high': unregistered_pass4_high,
+            'trash': trash,
             'hierarchy': hierarchy
         })
     finally:
